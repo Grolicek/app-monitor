@@ -89,7 +89,7 @@ describe('the night of a clock change', () => {
     });
 
     it('names the zone while a clock time is ambiguous', () => {
-        const format = createFormat('en');
+        const format = createFormat('en-GB');
 
         expect(['2026-10-25T00:15:00Z', '2026-10-25T01:15:00Z', '2026-10-25T02:15:00Z'].map(format.clock)).toEqual([
             '02:15 CEST',

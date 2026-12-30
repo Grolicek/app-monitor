@@ -6,6 +6,7 @@ import {
     CircleAlert,
     FolderTree,
     Keyboard,
+    Languages,
     LogOut,
     Search,
     ServerCog,
@@ -22,6 +23,7 @@ import { pollingInterval, startLive } from '@/composables/useLive';
 import { setTabStatus } from '@/composables/usePageTitle';
 import { forgetUser, homeWorkspace, useSession } from '@/composables/useSession';
 import { useText } from '@/i18n';
+import { languageOf } from '@/i18n/languages';
 import { waitingCounts } from '@/lib/verdict';
 import BrandMark from './BrandMark.vue';
 import HealthNotice from './HealthNotice.vue';
@@ -35,7 +37,7 @@ import StaleBanner from './StaleBanner.vue';
 const CommandPalette = defineAsyncComponent(() => import('./CommandPalette.vue'));
 const ShortcutHelp = defineAsyncComponent(() => import('./ShortcutHelp.vue'));
 
-const { t, format } = useText();
+const { t, locale, format } = useText();
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -121,6 +123,13 @@ const accountEntries = computed<MenuEntry[]>(() => [
         note: user.value?.email,
         icon: UserRound,
         select: () => void router.push({ name: 'account' }),
+    },
+    {
+        key: 'language',
+        label: t('section.account-language'),
+        note: languageOf(locale.value).name,
+        icon: Languages,
+        select: () => void router.push({ name: 'account-language' }),
     },
     { key: 'shortcuts', label: t('nav.shortcuts'), icon: Keyboard, select: openHelp },
     { key: 'logout', label: t('nav.signOut'), icon: LogOut, select: () => void signOut() },

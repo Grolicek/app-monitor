@@ -1,5 +1,5 @@
-import system from './sk-system';
-import type en from './en';
+import system from './system';
+import type en from '../en';
 
 type Translated<T> = { [K in keyof T]: T[K] extends string ? string : Translated<T[K]> };
 
@@ -1092,7 +1092,6 @@ const sk: Translated<typeof en> = {
         profileText: 'Ako vás vidia ostatní v pracovnom priestore.',
         personText: 'Toto meno vidia ostatní pri problémoch a komentároch.',
         managedText: 'Tento účet spravuje vaša organizácia, meno a adresa sa preberajú z nej.',
-        languageText: 'Len pre vás. Správy pracovného priestoru majú vlastný jazyk.',
         securityText: 'Ako sa prihlasujete a kde ste prihlásený účtom.',
         passwordText: 'Zmena vás odhlási na všetkých ostatných miestach.',
         noWorkspace: 'Zatiaľ nepatríte do žiadneho pracovného priestoru.',
@@ -1118,6 +1117,19 @@ const sk: Translated<typeof en> = {
         appearance: 'Vzhľad',
         theme: 'Téma',
         themeHint: 'Platí pre tento prehliadač.',
+    },
+    language: {
+        title: 'Jazyky',
+        text: 'Jazyk aplikácie a e-mailov, ktoré vám posiela.',
+        listText: 'Zmení sa hneď po výbere. Riadia sa ním aj dátumy a čísla.',
+        messages: 'Správy pre celý tím',
+        messagesText:
+            'Kanály a issues používajú jazyk pracovného priestoru. Nastavuje ho vlastník v nastaveniach priestoru.',
+        menu: 'Jazyk: {name}',
+        search: 'Nájsť jazyk',
+        noMatch: 'Žiadny jazyk nemá takýto názov.',
+        shown: 'Práve zobrazený',
+        saved: 'Jazyk je zmenený',
     },
     theme: {
         system: 'Podľa zariadenia',

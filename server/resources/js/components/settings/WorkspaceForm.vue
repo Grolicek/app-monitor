@@ -10,6 +10,7 @@ import { useRefresh } from '@/composables/useRefresh';
 import { loadSession } from '@/composables/useSession';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
+import { LANGUAGE_OPTIONS } from '@/i18n/languages';
 import { missing } from '@/lib/rules';
 import { timeZones } from '@/lib/zones';
 
@@ -55,10 +56,7 @@ const form = useForm({
                 :label="t('workspace.locale')"
                 :hint="t('workspace.localeHint')"
                 width="short"
-                :options="[
-                    { value: 'en', label: 'English' },
-                    { value: 'sk', label: 'Slovenčina' },
-                ]"
+                :options="LANGUAGE_OPTIONS"
                 :error="form.errors.locale"
             />
             <SelectField

@@ -1,0 +1,4 @@
+{
+    "en": { "name": "English", "format": "en-GB", "readers": [] },
+    "sk": { "name": "Slovenčina", "format": "sk-SK", "readers": ["cs"] }
+}

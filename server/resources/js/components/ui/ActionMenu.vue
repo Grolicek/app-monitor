@@ -12,21 +12,34 @@ export interface MenuEntry {
     key: string;
     label: string;
     note?: string;
+    /** The language of the label, when it differs from the page. */
+    language?: string;
     icon?: Component;
     isCurrent?: boolean;
     isDanger?: boolean;
     select: () => void;
 }
 
-withDefaults(defineProps<{ entries: MenuEntry[]; label?: string; triggerClass?: string; align?: 'start' | 'end' }>(), {
-    align: 'start',
-    triggerClass: 'btn',
-});
+withDefaults(
+    defineProps<{
+        entries: MenuEntry[];
+        label?: string;
+        triggerClass?: string;
+        align?: 'start' | 'center' | 'end';
+        isBusy?: boolean;
+    }>(),
+    {
+        align: 'start',
+        triggerClass: 'btn',
+    },
+);
 </script>
 
 <template>
     <DropdownMenuRoot :modal="false">
-        <DropdownMenuTrigger :class="triggerClass" :aria-label="label"><slot /></DropdownMenuTrigger>
+        <DropdownMenuTrigger :class="triggerClass" :aria-label="label" :aria-busy="isBusy ? true : undefined"
+            ><slot
+        /></DropdownMenuTrigger>
         <DropdownMenuPortal>
             <DropdownMenuContent
                 :align="align"
@@ -52,9 +65,12 @@ withDefaults(defineProps<{ entries: MenuEntry[]; label?: string; triggerClass?: 
                         :class="entry.isDanger ? undefined : 'text-ink-2'"
                     />
                     <span class="min-w-0">
-                        <span class="block" :class="entry.isCurrent ? 'font-semibold' : undefined">{{
-                            entry.label
-                        }}</span>
+                        <span
+                            class="block"
+                            :lang="entry.language"
+                            :class="entry.isCurrent ? 'font-semibold' : undefined"
+                            >{{ entry.label }}</span
+                        >
                         <span v-if="entry.note" class="block text-xs text-ink-2">{{ entry.note }}</span>
                     </span>
                     <svg

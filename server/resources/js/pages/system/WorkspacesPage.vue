@@ -18,6 +18,7 @@ import { useNotice } from '@/composables/useNotice';
 import { useServerQuery } from '@/composables/useServerQuery';
 import { loadSession, useSession } from '@/composables/useSession';
 import { useText } from '@/i18n';
+import { LANGUAGE_OPTIONS } from '@/i18n/languages';
 import { missing } from '@/lib/rules';
 import { timeZones } from '@/lib/zones';
 
@@ -119,10 +120,7 @@ async function join(workspace: SystemWorkspace): Promise<void> {
                     v-model="form.values.locale"
                     :label="t('workspace.locale')"
                     width="short"
-                    :options="[
-                        { value: 'en', label: 'English' },
-                        { value: 'sk', label: 'Slovenčina' },
-                    ]"
+                    :options="LANGUAGE_OPTIONS"
                     :error="form.errors.locale"
                 />
                 <SelectField

@@ -33,6 +33,7 @@ export interface SystemField {
         | 'list'
         | 'lines'
         | 'zone'
+        | 'language'
         | 'time'
         | 'days'
         | 'roles'
@@ -75,7 +76,7 @@ export const SYSTEM_FORMS: Record<SystemSectionKey, SystemSectionForm> = {
             {
                 key: 'defaults',
                 fields: [
-                    { name: 'locale', type: 'select', options: ['en', 'sk'], width: 'short' },
+                    { name: 'locale', type: 'language', width: 'short' },
                     { name: 'timezone', type: 'zone' },
                 ],
             },

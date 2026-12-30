@@ -48,6 +48,8 @@ return [
         'last_check' => 'Naposledy overené',
     ],
 
+    'decimal_mark' => ',',
+    'percent' => ':value %',
     'time_format' => 'D. M. YYYY HH:mm z',
 
 ];

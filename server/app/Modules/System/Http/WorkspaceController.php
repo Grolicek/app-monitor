@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\System\Http;
 
 use App\Core\Enums\MemberRole;
+use App\Core\Languages;
 use App\Http\Api\Support\Answer;
 use App\Http\Api\Support\Format;
 use App\Models\Membership;
@@ -16,7 +17,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 
 final class WorkspaceController
 {
@@ -31,7 +31,7 @@ final class WorkspaceController
     {
         $input = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'locale' => ['required', Rule::in(['en', 'sk'])],
+            'locale' => ['required', Languages::rule()],
             'timezone' => ['required', 'timezone:all'],
         ], attributes: ['name' => __('fields.name.workspace')]);
         $user = $request->user();

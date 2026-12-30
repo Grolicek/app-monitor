@@ -59,7 +59,7 @@ final class Facts
 
     public function percent(string $name, float $percent): self
     {
-        return $this->text($name, $this->number($percent).($this->locale === 'sk' ? ' %' : '%'));
+        return $this->text($name, __('problems.percent', ['value' => $this->number($percent)], $this->locale));
     }
 
     /**
@@ -79,6 +79,6 @@ final class Facts
     {
         $text = rtrim(rtrim(number_format($number, 1, '.', ''), '0'), '.');
 
-        return $this->locale === 'sk' ? str_replace('.', ',', $text) : $text;
+        return str_replace('.', __('problems.decimal_mark', [], $this->locale), $text);
     }
 }

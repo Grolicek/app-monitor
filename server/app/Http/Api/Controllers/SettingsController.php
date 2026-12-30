@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Api\Controllers;
 
+use App\Core\Languages;
 use App\Http\Api\Resources\SettingsResource;
 use App\Http\Api\Support\Answer;
 use App\Http\Api\Support\ModuleConfig;
@@ -11,7 +12,6 @@ use App\Models\Workspace;
 use App\Modules\System\Audit\AuditLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 final readonly class SettingsController
 {
@@ -28,7 +28,7 @@ final readonly class SettingsController
     {
         $input = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:100'],
-            'locale' => ['sometimes', 'required', Rule::in(['en', 'sk'])],
+            'locale' => ['sometimes', 'required', Languages::rule()],
             'timezone' => ['sometimes', 'required', 'timezone:all'],
             'digestTime' => ['sometimes', 'required', 'date_format:H:i'],
         ], attributes: ['name' => __('fields.name.workspace')]);

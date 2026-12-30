@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import en from '@/i18n/en';
-import sk from '@/i18n/sk';
+import { LANGUAGES } from '@/i18n/languages';
 import { LIMIT_GROUPS } from '@/lib/limits';
 
 type Tree = { [key: string]: string | Tree };
@@ -53,56 +52,58 @@ function read(tree: Tree, path: string): string | Tree | undefined {
         .reduce<string | Tree | undefined>((node, key) => (typeof node === 'object' ? node[key] : undefined), tree);
 }
 
-describe.each([
-    ['en', en as unknown as Tree],
-    ['sk', sk as unknown as Tree],
-])('the words of the server in %s', (locale, texts) => {
-    const attributes = section(locale, 'validation', 'attributes');
-    const names = section(locale, 'fields', 'name');
-    const moduleFields = section(locale, 'fields', 'module');
+const files = import.meta.glob<{ default: Tree }>('../i18n/*/index.ts', { eager: true });
 
-    it('are the labels of the forms', () => {
-        const different = Object.entries(SAME_WORDS).filter(([key, path]) => {
-            const [file, name = ''] = key.split(':');
+describe.each(LANGUAGES.map(({ code }) => [code, files[`../i18n/${code}/index.ts`]?.default ?? {}] as [string, Tree]))(
+    'the words of the server in %s',
+    (locale, texts) => {
+        const attributes = section(locale, 'validation', 'attributes');
+        const names = section(locale, 'fields', 'name');
+        const moduleFields = section(locale, 'fields', 'module');
 
-            return (file === 'fields' ? names : attributes)[name] !== read(texts, path);
+        it('are the labels of the forms', () => {
+            const different = Object.entries(SAME_WORDS).filter(([key, path]) => {
+                const [file, name = ''] = key.split(':');
+
+                return (file === 'fields' ? names : attributes)[name] !== read(texts, path);
+            });
+
+            expect(different).toEqual([]);
         });
 
-        expect(different).toEqual([]);
-    });
+        it('are the labels of the system settings', () => {
+            const source = readFileSync(join(process.cwd(), 'lang', locale, 'fields.php'), 'utf8');
+            const body = /\n {4}'system' => \[\n([\s\S]*?)\n {4}\],/.exec(source)?.[1] ?? '';
+            const labels = Object.fromEntries(
+                [...body.matchAll(/^ {8}'(\w+)' => \[\n([\s\S]*?)\n {8}\],/gm)].map((group) => [
+                    group[1],
+                    Object.fromEntries(
+                        [...(group[2] ?? '').matchAll(/^ {12}'(\w+)' => '((?:[^'\\]|\\.)*)',$/gm)].map((field) => [
+                            field[1],
+                            field[2],
+                        ]),
+                    ),
+                ]),
+            );
 
-    it('are the labels of the system settings', () => {
-        const source = readFileSync(join(process.cwd(), 'lang', locale, 'fields.php'), 'utf8');
-        const body = /\n {4}'system' => \[\n([\s\S]*?)\n {4}\],/.exec(source)?.[1] ?? '';
-        const labels = Object.fromEntries(
-            [...body.matchAll(/^ {8}'(\w+)' => \[\n([\s\S]*?)\n {8}\],/gm)].map((group) => [
-                group[1],
-                Object.fromEntries(
-                    [...(group[2] ?? '').matchAll(/^ {12}'(\w+)' => '((?:[^'\\]|\\.)*)',$/gm)].map((field) => [
-                        field[1],
-                        field[2],
+            expect(labels).toEqual(read(texts, 'system.field'));
+        });
+
+        it('are the labels of modules and limits', () => {
+            const single = Object.fromEntries(Object.entries(moduleFields).filter(([name]) => !name.includes('*')));
+            const limits = Object.entries(attributes).filter(([name]) => name.startsWith('limits.'));
+
+            expect(single).toEqual(read(texts, 'module.field'));
+            expect(limits.length).toBeGreaterThan(15);
+            const shown = Object.fromEntries(
+                LIMIT_GROUPS.flatMap((group) => group.rules).flatMap((rule) =>
+                    rule.fields.map((field) => [
+                        `limits.${field.name}`,
+                        `${String(read(texts, `limits.rule.${rule.key}.title`))}, ${String(read(texts, `limits.slot.${field.slot}`)).toLowerCase()}`,
                     ]),
                 ),
-            ]),
-        );
-
-        expect(labels).toEqual(read(texts, 'system.field'));
-    });
-
-    it('are the labels of modules and limits', () => {
-        const single = Object.fromEntries(Object.entries(moduleFields).filter(([name]) => !name.includes('*')));
-        const limits = Object.entries(attributes).filter(([name]) => name.startsWith('limits.'));
-
-        expect(single).toEqual(read(texts, 'module.field'));
-        expect(limits.length).toBeGreaterThan(15);
-        const shown = Object.fromEntries(
-            LIMIT_GROUPS.flatMap((group) => group.rules).flatMap((rule) =>
-                rule.fields.map((field) => [
-                    `limits.${field.name}`,
-                    `${String(read(texts, `limits.rule.${rule.key}.title`))}, ${String(read(texts, `limits.slot.${field.slot}`)).toLowerCase()}`,
-                ]),
-            ),
-        );
-        expect(Object.fromEntries(limits)).toEqual(shown);
-    });
-});
+            );
+            expect(Object.fromEntries(limits)).toEqual(shown);
+        });
+    },
+);

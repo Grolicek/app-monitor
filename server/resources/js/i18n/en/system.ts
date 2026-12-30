@@ -32,6 +32,7 @@ export default {
         'account-security': 'Security',
         'account-notifications': 'Notifications',
         'account-appearance': 'Appearance',
+        'account-language': 'Language',
     },
     source: {
         all: 'All',
@@ -388,7 +389,6 @@ export default {
             },
         },
         option: {
-            locale: { en: 'English', sk: 'Slovenčina' },
             requiresTwoFactor: { nobody: 'Nobody', owners: 'Owners', everyone: 'Everybody' },
             encryption: {
                 ldaps: 'TLS from the start',

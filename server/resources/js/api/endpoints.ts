@@ -83,7 +83,7 @@ export const account = {
         requestData<Invitation>('GET', withQuery(`/api/v1/invitations/${id}`, query)),
     acceptInvitation: (id: string, query: Query, body: object) =>
         request<undefined>('POST', withQuery(`/api/v1/invitations/${id}`, query), body),
-    updateProfile: (body: { name: string; email: string; locale: Locale; current_password?: string }) =>
+    updateProfile: (body: { name: string; email: string; locale?: Locale; current_password?: string }) =>
         request<unknown>('PUT', '/user/profile-information', body),
     confirmEmail: (query: Query) => request<undefined>('POST', withQuery('/api/v1/email-confirmation', query)),
     mailConfirmation: () => request<undefined>('POST', '/api/v1/email-confirmation/mail'),

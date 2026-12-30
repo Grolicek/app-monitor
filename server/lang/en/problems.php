@@ -48,6 +48,8 @@ return [
         'last_check' => 'Last measured',
     ],
 
+    'decimal_mark' => '.',
+    'percent' => ':value%',
     'time_format' => 'D MMM YYYY, HH:mm z',
 
 ];

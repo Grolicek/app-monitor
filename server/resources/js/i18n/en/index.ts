@@ -1,4 +1,4 @@
-import system from './en-system';
+import system from './system';
 
 export default {
     common: {
@@ -1095,7 +1095,6 @@ export default {
         profileText: 'Who you are for others in the workspace.',
         personText: 'Others see this name at problems and comments.',
         managedText: 'Your organisation manages this account, so the name and address come from there.',
-        languageText: 'Only for you. Messages of a workspace have their own language.',
         securityText: 'How you sign in and where you are signed in.',
         passwordText: 'Changing it signs you out everywhere else.',
         noWorkspace: 'You are not a member of any workspace yet.',
@@ -1121,6 +1120,19 @@ export default {
         appearance: 'Appearance',
         theme: 'Theme',
         themeHint: 'Applies to this browser.',
+    },
+    language: {
+        title: 'Languages',
+        text: 'The language of this app and of the emails it sends to you.',
+        listText: 'It changes as soon as you choose. Dates and numbers follow it.',
+        messages: 'Messages for the whole team',
+        messagesText:
+            'Channels and issues use the language of the workspace. An owner sets it in the settings of the workspace.',
+        menu: 'Language: {name}',
+        search: 'Find a language',
+        noMatch: 'No language has this name.',
+        shown: 'Shown now',
+        saved: 'Language changed',
     },
     theme: {
         system: 'Same as the device',

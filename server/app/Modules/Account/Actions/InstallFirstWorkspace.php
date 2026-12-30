@@ -24,9 +24,9 @@ final readonly class InstallFirstWorkspace
     /**
      * Create the workspace with its owner, or return null when a user already exists.
      */
-    public function handle(string $workspaceName, string $name, string $email, #[SensitiveParameter] string $password): ?User
+    public function handle(string $workspaceName, string $name, string $email, #[SensitiveParameter] string $password, ?string $language = null): ?User
     {
-        return DB::transaction(function () use ($workspaceName, $name, $email, $password): ?User {
+        return DB::transaction(function () use ($workspaceName, $name, $email, $password, $language): ?User {
             DB::select('select pg_advisory_xact_lock(?)', [self::INSTALL_LOCK]);
 
             if (! $this->isRequired()) {
@@ -34,7 +34,7 @@ final readonly class InstallFirstWorkspace
             }
 
             $locale = config('monitor.defaults.locale');
-            $user = new User(['name' => $name, 'email' => mb_strtolower($email), 'password' => $password, 'locale' => $locale]);
+            $user = new User(['name' => $name, 'email' => mb_strtolower($email), 'password' => $password, 'locale' => $language ?? $locale]);
             $user->forceFill(['is_administrator' => true])->save();
             $workspace = Workspace::query()->create([
                 'name' => $workspaceName,

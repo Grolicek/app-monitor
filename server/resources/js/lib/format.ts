@@ -1,6 +1,3 @@
-import type { Locale } from '@/api/types';
-
-const LOCALE_TAGS: Record<Locale, string> = { en: 'en-GB', sk: 'sk-SK' };
 const NO_BREAK_SPACE = '\u00a0';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -14,8 +11,7 @@ function isNearClockChange(date: Date): boolean {
     return offsetAt(date.getTime() - HOUR) !== offsetAt(date.getTime() + HOUR);
 }
 
-export function createFormat(locale: Locale) {
-    const tag = LOCALE_TAGS[locale];
+export function createFormat(tag: string) {
     const whole = new Intl.NumberFormat(tag, { maximumFractionDigits: 0, useGrouping: true });
     const compact = new Intl.NumberFormat(tag, { notation: 'compact', maximumFractionDigits: 1 });
     const oneDecimal = new Intl.NumberFormat(tag, { maximumFractionDigits: 1 });

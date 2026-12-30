@@ -1,4 +1,4 @@
-import type en from './en-system';
+import type en from '../en/system';
 
 type Translated<T> = { [K in keyof T]: T[K] extends string ? string : Translated<T[K]> };
 
@@ -36,6 +36,7 @@ const sk: Translated<typeof en> = {
         'account-security': 'Zabezpečenie',
         'account-notifications': 'Upozornenia',
         'account-appearance': 'Vzhľad',
+        'account-language': 'Jazyk',
     },
     source: {
         all: 'Všetci',
@@ -392,7 +393,6 @@ const sk: Translated<typeof en> = {
             },
         },
         option: {
-            locale: { en: 'English', sk: 'Slovenčina' },
             requiresTwoFactor: { nobody: 'Nikto', owners: 'Vlastníci', everyone: 'Všetci' },
             encryption: {
                 ldaps: 'TLS od začiatku',

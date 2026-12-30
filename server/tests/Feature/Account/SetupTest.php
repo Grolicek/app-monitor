@@ -50,3 +50,9 @@ it('installs from the command line', function () {
         '--workspace' => 'Office', '--name' => 'Eve', '--email' => 'eve@example.com', '--password' => 'a-long-password',
     ])->assertFailed();
 });
+
+it('keeps the language in which the first person set the server up', function () {
+    $this->postJson('/api/v1/setup', SETUP, ['Accept-Language' => 'sk'])->assertNoContent();
+
+    expect(User::query()->sole()->locale)->toBe('sk');
+});

@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { account } from '@/api/endpoints';
 import type { Session } from '@/api/types';
 import { setLocale } from '@/i18n';
+import { isLocale } from '@/i18n/languages';
 import { readStored } from '@/lib/storage';
 
 const session = ref<Session | null>(null);
@@ -14,7 +15,7 @@ export async function loadSession(): Promise<Session> {
     const answer = await account.session();
     session.value = answer;
 
-    if (answer.user !== null) {
+    if (answer.user !== null && isLocale(answer.user.locale)) {
         await setLocale(answer.user.locale);
     }
 

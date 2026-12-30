@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Account\Http;
 
 use App\Actions\Fortify\PasswordRules;
+use App\Core\Languages;
 use App\Modules\Account\Actions\InstallFirstWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ final readonly class SetupController
             'password' => PasswordRules::forNewPassword(),
         ], attributes: ['name' => __('fields.name.self')]);
 
-        $user = $this->installer->handle($input['workspaceName'], $input['name'], $input['email'], $input['password']);
+        $user = $this->installer->handle($input['workspaceName'], $input['name'], $input['email'], $input['password'], Languages::bestFor($request->getLanguages()));
         abort_if($user === null, 404);
 
         Auth::guard('web')->login($user);

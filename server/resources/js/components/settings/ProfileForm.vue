@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { account } from '@/api/endpoints';
-import type { Locale } from '@/api/types';
 import FormSection from '@/components/ui/FormSection.vue';
 import FormShell from '@/components/ui/FormShell.vue';
 import PasswordField from '@/components/ui/PasswordField.vue';
-import SelectField from '@/components/ui/SelectField.vue';
 import TextField from '@/components/ui/TextField.vue';
 import { fieldId, useForm } from '@/composables/useForm';
 import { useNotice } from '@/composables/useNotice';
@@ -20,7 +18,6 @@ const form = useForm({
     values: {
         name: user.value?.name ?? '',
         email: user.value?.email ?? '',
-        locale: (user.value?.locale ?? 'en') as string,
         current_password: '',
     },
     rules: {
@@ -34,7 +31,6 @@ const form = useForm({
         await account.updateProfile({
             name: values.name.trim(),
             email: values.email.trim(),
-            locale: values.locale as Locale,
             ...(newEmail === null ? {} : { current_password: values.current_password }),
         });
         await loadSession();
@@ -82,19 +78,6 @@ function changesEmail(value: string): boolean {
                 :hint="t('account.emailNeedsPassword')"
                 autocomplete="current-password"
                 :error="form.errors.current_password"
-            />
-        </FormSection>
-        <FormSection :title="t('account.language')" :text="t('account.languageText')">
-            <SelectField
-                :id="fieldId(form.id, 'locale')"
-                v-model="form.values.locale"
-                :label="t('account.language')"
-                width="short"
-                :options="[
-                    { value: 'en', label: 'English' },
-                    { value: 'sk', label: 'Slovenčina' },
-                ]"
-                :error="form.errors.locale"
             />
         </FormSection>
     </FormShell>

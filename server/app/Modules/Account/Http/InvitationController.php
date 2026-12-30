@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Account\Http;
 
 use App\Actions\Fortify\PasswordRules;
+use App\Core\Languages;
 use App\Models\Membership;
 use App\Models\User;
 use App\Modules\Account\Actions\AccountLinks;
@@ -66,7 +67,7 @@ final class InvitationController
         $user = DB::transaction(function () use ($request, $invitation, $input): User {
             $user = User::query()->whereKey($invitation->user_id)->whereNotNull('invited_at')->lockForUpdate()->first();
             abort_if($user === null, 410);
-            $user->forceFill([...$input, 'invited_at' => null]);
+            $user->forceFill([...$input, 'locale' => Languages::bestFor($request->getLanguages()), 'invited_at' => null]);
             $this->join($request, $invitation, $user);
 
             return $user;

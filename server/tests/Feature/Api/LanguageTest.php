@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Core\Contracts\SystemSection;
+use App\Core\Languages;
 use App\Core\ModuleRegistry;
 use App\Http\Api\Support\ModuleConfig;
 use App\Modules\Checks\CheckRunner;
@@ -10,6 +11,12 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Lang;
 use Tests\Feature\Api\Office;
+
+/** @return list<string> */
+function translations(): array
+{
+    return array_values(array_diff(Languages::codes(), ['en']));
+}
 
 beforeEach(function () {
     $this->office = Office::open();
@@ -72,7 +79,7 @@ it('speaks to a guest in the language of the browser', function () {
     $login = fn (string $language) => $this->postJson('/login', ['email' => 'nobody@example.com', 'password' => 'x'], ['Accept-Language' => $language]);
 
     $login('sk')->assertJsonPath('errors.email.0', 'E-mailová adresa alebo heslo nie sú správne');
-    $login('de, en;q=0.5')->assertJsonPath('errors.email.0', 'The email address or the password is not correct');
+    $login('xx, en;q=0.5')->assertJsonPath('errors.email.0', 'The email address or the password is not correct');
     $this->getJson($this->office->url('overview'), ['Accept-Language' => 'sk'])->assertUnauthorized()->assertJsonPath('message', 'Na pokračovanie sa prihláste.');
 });
 
@@ -94,8 +101,29 @@ it('keeps the errors of background work in the language of the workspace', funct
     expect($check->fresh()->last_summary)->toBe('Odpoveď má stavový kód 500, očakávaný je 200.')->and(app()->getLocale())->toBe('en');
 });
 
-it('has every text in both languages', function () {
-    $own = json_decode((string) file_get_contents(lang_path('sk.json')), true);
+it('finds the closest language somebody reads', function (array $wanted, string $found) {
+    expect(Languages::bestFor($wanted))->toBe($found);
+})->with([
+    'exact' => [['sk'], 'sk'],
+    'with a region' => [['sk_SK', 'en_US'], 'sk'],
+    'the first known one' => [['xx_XX', 'en_GB', 'sk'], 'en'],
+    'a close one' => [['cs_CZ', 'en'], 'sk'],
+    'none' => [['xx'], 'en'],
+]);
+
+it('falls back to the language of the server', function () {
+    config(['monitor.defaults.locale' => 'sk']);
+
+    expect(Languages::bestFor(['xx']))->toBe('sk');
+});
+
+it('knows a language only from the list', function () {
+    $this->putJson('/user/profile-information', ['name' => 'Eve', 'email' => $this->office->user->email, 'locale' => 'xx'])
+        ->assertJsonValidationErrorFor('locale');
+    $this->patchJson($this->office->url('settings'), ['locale' => 'xx'])->assertJsonValidationErrorFor('locale');
+});
+
+it('has every sentence of the code in each language', function () {
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS));
     $used = [];
 
@@ -104,35 +132,46 @@ it('has every text in both languages', function () {
         array_push($used, ...$matches[1]);
     }
 
-    expect(count($used))->toBeGreaterThan(50)->and(array_values(array_diff($used, array_keys($own))))->toBe([]);
+    expect(count($used))->toBeGreaterThan(50);
 
-    foreach (['auth', 'errors', 'fields', 'notifications', 'passwords', 'problems', 'validation'] as $file) {
-        $texts = fn (string $locale): array => Arr::dot(require lang_path("{$locale}/{$file}.php"));
-        $english = $texts('en');
-        $slovak = $texts('sk');
+    foreach (translations() as $language) {
+        $own = json_decode((string) file_get_contents(lang_path("{$language}.json")), true);
+        expect(array_values(array_diff($used, array_keys($own))))->toBe([], $language);
+    }
+});
 
-        expect(array_keys($slovak))->toBe(array_keys($english), $file);
+it('has every named text in each language', function () {
+    foreach (translations() as $language) {
+        foreach (glob(lang_path('en/*.php')) ?: [] as $path) {
+            $file = basename($path, '.php');
+            $english = Arr::dot(require $path);
+            $translated = Arr::dot(require lang_path("{$language}/{$file}.php"));
 
-        foreach ($english as $key => $text) {
-            preg_match_all('/:[a-z]+/i', $text, $wanted);
-            preg_match_all('/:[a-z]+/i', $slovak[$key], $present);
-            expect(array_values(array_unique(Arr::sort($present[0]))))->toBe(array_values(array_unique(Arr::sort($wanted[0]))), "{$file}.{$key}");
+            expect(array_keys($translated))->toBe(array_keys($english), "{$language}/{$file}");
+
+            foreach ($english as $key => $text) {
+                preg_match_all('/:[a-z]+/i', $text, $wanted);
+                preg_match_all('/:[a-z]+/i', $translated[$key], $present);
+                expect(array_values(array_unique(Arr::sort($present[0]))))->toBe(array_values(array_unique(Arr::sort($wanted[0]))), "{$language}/{$file}.{$key}");
+            }
         }
     }
 });
 
 it('has a sentence and a name for every rule of a module', function () {
-    foreach ([ModuleConfig::CHANNELS, ModuleConfig::CHECKS, ModuleConfig::ISSUE_TRACKERS, ModuleConfig::EXPORTERS, SystemSection::class] as $contract) {
-        foreach (app(ModuleRegistry::class)->all($contract) as $module) {
-            $names = $contract === SystemSection::class ? 'fields.system.'.$module::key() : 'fields.module';
+    foreach (Languages::codes() as $language) {
+        foreach ([ModuleConfig::CHANNELS, ModuleConfig::CHECKS, ModuleConfig::ISSUE_TRACKERS, ModuleConfig::EXPORTERS, SystemSection::class] as $contract) {
+            foreach (app(ModuleRegistry::class)->all($contract) as $module) {
+                $names = $contract === SystemSection::class ? 'fields.system.'.$module::key() : 'fields.module';
 
-            foreach ($module::rules() as $field => $rules) {
-                $field = $contract === SystemSection::class ? explode('.', $field)[0] : $field;
-                expect(array_key_exists($field, Lang::get($names, [], 'sk')))->toBeTrue($field);
+                foreach ($module::rules() as $field => $rules) {
+                    $field = $contract === SystemSection::class ? explode('.', $field)[0] : $field;
+                    expect(array_key_exists($field, Lang::get($names, [], $language)))->toBeTrue($field);
 
-                foreach (array_filter($rules, is_string(...)) as $rule) {
-                    $name = explode(':', $rule)[0];
-                    expect($name === 'nullable' || Lang::hasForLocale("validation.{$name}", 'sk'))->toBeTrue($name);
+                    foreach (array_filter($rules, is_string(...)) as $rule) {
+                        $name = explode(':', $rule)[0];
+                        expect($name === 'nullable' || Lang::hasForLocale("validation.{$name}", $language))->toBeTrue($name);
+                    }
                 }
             }
         }

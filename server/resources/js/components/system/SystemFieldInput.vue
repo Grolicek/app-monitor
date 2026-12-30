@@ -10,6 +10,7 @@ import TextField from '@/components/ui/TextField.vue';
 import { systemApi } from '@/api/endpoints';
 import { useServerQuery } from '@/composables/useServerQuery';
 import { useText } from '@/i18n';
+import { LANGUAGE_OPTIONS } from '@/i18n/languages';
 import type { GroupRole, SystemField, SystemSectionKey } from '@/lib/systemSections';
 import { timeZones } from '@/lib/zones';
 import DaysField from './DaysField.vue';
@@ -42,6 +43,8 @@ const workspaces =
         : null;
 const options = computed(() => {
     switch (props.field.type) {
+        case 'language':
+            return LANGUAGE_OPTIONS;
         case 'zone':
             return timeZones(String(value.value));
         case 'workspace':
@@ -75,7 +78,7 @@ const cards = computed(() =>
         :error="error"
     />
     <SelectField
-        v-else-if="['select', 'zone', 'workspace'].includes(field.type)"
+        v-else-if="['select', 'zone', 'language', 'workspace'].includes(field.type)"
         v-bind="shared"
         v-model="value as string"
         :options="options"

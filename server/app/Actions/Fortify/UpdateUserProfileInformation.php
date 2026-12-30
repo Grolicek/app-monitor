@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Fortify;
 
+use App\Core\Languages;
 use App\Models\User;
 use App\Modules\Account\Actions\EmailConfirmation;
 use Illuminate\Support\Arr;
@@ -28,7 +29,7 @@ final readonly class UpdateUserProfileInformation implements UpdatesUserProfileI
         $validated = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
-            'locale' => ['sometimes', Rule::in(['en', 'sk'])],
+            'locale' => ['sometimes', Languages::rule()],
             'current_password' => [Rule::requiredIf($changesEmail), Rule::excludeIf(! $changesEmail), 'string', 'current_password:web'],
         ], attributes: ['name' => __('fields.name.self')])->validate();
 

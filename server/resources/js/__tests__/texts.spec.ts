@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it } from 'vitest';
 import en from '@/i18n/en';
-import { slovakPlural } from '@/i18n/plural';
+import { LANGUAGES } from '@/i18n/languages';
+import { pluralForms, pluralRule } from '@/i18n/plural';
 import sk from '@/i18n/sk';
 import { PROBLEM_KINDS } from '@/lib/filters';
 import { LIMIT_GROUPS } from '@/lib/limits';
@@ -19,22 +20,29 @@ function flatten(tree: Tree, path = ''): Record<string, string> {
 }
 
 const english = flatten(en as unknown as Tree);
-const slovak = flatten(sk as unknown as Tree);
+const texts = import.meta.glob<{ default: Tree }>('../i18n/*/index.ts', { eager: true });
+const translations = LANGUAGES.filter(({ code }) => code !== 'en').map(
+    ({ code, format }) => [code, format, flatten(texts[`../i18n/${code}/index.ts`]?.default ?? {})] as const,
+);
 const root = join(process.cwd(), 'resources/js');
 const source = readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter((file) => /\.(vue|ts)$/.test(file) && !/__tests__|mocks|i18n[\\/](en|sk)/.test(file))
+    .filter((file) => /\.(vue|ts)$/.test(file) && !/__tests__|mocks|i18n[\\/]\w+[\\/]/.test(file))
     .map((file) => readFileSync(join(root, file), 'utf8'))
     .join('\n');
 const placeholders = (text: string): string[] => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort();
 
 describe('texts', () => {
-    it('exist in both languages with the same placeholders', () => {
-        expect(Object.keys(slovak)).toEqual(Object.keys(english));
+    it('exist for every language of the list and for no other', () => {
+        expect(Object.keys(texts).sort()).toEqual(LANGUAGES.map(({ code }) => `../i18n/${code}/index.ts`).sort());
+    });
+
+    it.each(translations)('are complete in %s with the same placeholders', (_code, _format, translated) => {
+        expect(Object.keys(translated)).toEqual(Object.keys(english));
 
         const different = Object.keys(english).filter(
             (key) =>
                 !key.startsWith('count.') &&
-                placeholders(english[key] ?? '').join() !== placeholders(slovak[key] ?? '').join(),
+                placeholders(english[key] ?? '').join() !== placeholders(translated[key] ?? '').join(),
         );
         expect(different).toEqual([]);
     });
@@ -57,10 +65,11 @@ describe('texts', () => {
         expect(expected.filter((key) => !(key in english))).toEqual([]);
     });
 
-    it('give every Slovak plural its three forms', () => {
+    it.each(translations)('have every plural form of %s', (_code, format, translated) => {
         const plurals = Object.keys(english).filter((key) => english[key]?.includes(' | '));
+        const forms = pluralForms(format).length;
 
-        expect(plurals.filter((key) => slovak[key]?.split(' | ').length !== 3)).toEqual([]);
+        expect(plurals.filter((key) => translated[key]?.split(' | ').length !== forms)).toEqual([]);
     });
 
     it('choose the right Slovak form', () => {
@@ -68,7 +77,7 @@ describe('texts', () => {
             legacy: false,
             locale: 'sk',
             messages: { sk },
-            pluralRules: { sk: slovakPlural },
+            pluralRules: { sk: pluralRule('sk-SK') },
         }).global;
         const problems = (n: number): string => t('count.problems', { n }, n);
 

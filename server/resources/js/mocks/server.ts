@@ -1,5 +1,5 @@
 import type { HealthFinding, ProblemState, ProblemSummary } from '@/api/types';
-import { isLocale, preferredLocale } from '@/i18n';
+import { preferredLocale } from '@/i18n';
 import * as fixtures from './fixtures';
 import * as system from './system';
 
@@ -38,7 +38,7 @@ function sessionFor(scenario: MockScenario): Response {
                 ? null
                 : {
                       ...user,
-                      locale: isLocale(locale) ? locale : 'en',
+                      locale,
                       pendingEmail: scenario === 'pending' ? 'jana@example.com' : null,
                   },
         mailEnabled: scenario !== 'nomail',

@@ -7,8 +7,8 @@ namespace App\Modules\System\Sections;
 use App\Core\Contracts\ConvertsSettings;
 use App\Core\Contracts\DescribesFields;
 use App\Core\Contracts\SystemSection;
+use App\Core\Languages;
 use Closure;
-use Illuminate\Validation\Rule;
 
 final class GeneralSection implements ConvertsSettings, DescribesFields, SystemSection
 {
@@ -22,7 +22,7 @@ final class GeneralSection implements ConvertsSettings, DescribesFields, SystemS
         return [
             'name' => ['required', 'string', 'max:60'],
             'url' => ['required', 'string', 'max:255', 'url:http,https', 'regex:~^https?://[^/?#@\s]+/?$~i'],
-            'locale' => ['required', Rule::in(['en', 'sk'])],
+            'locale' => ['required', Languages::rule()],
             'timezone' => ['required', 'timezone:all'],
         ];
     }

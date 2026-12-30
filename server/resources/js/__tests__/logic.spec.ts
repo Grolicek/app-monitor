@@ -69,7 +69,7 @@ describe('filters', () => {
 });
 
 describe('format', () => {
-    const format = createFormat('en');
+    const format = createFormat('en-GB');
     const now = new Date('2026-05-04T12:00:00Z');
 
     it('chooses a readable unit for a duration', () => {
@@ -85,7 +85,7 @@ describe('format', () => {
     it('speaks about the past and the future', () => {
         expect(format.ago('2026-05-04T11:53:00Z', now)).toBe('7\u00a0min\u00a0ago');
         expect(format.ago('2026-05-04T14:00:00Z', now)).toContain('in\u00a02');
-        expect(createFormat('sk').ago('2026-05-04T11:53:00Z', now)).toContain('pred');
+        expect(createFormat('sk-SK').ago('2026-05-04T11:53:00Z', now)).toContain('pred');
     });
 
     it('writes percentages from whole numbers', () => {

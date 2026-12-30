@@ -151,6 +151,11 @@ export function createAppRouter() {
                         component: () => import('./pages/account/AppearancePage.vue'),
                     },
                     {
+                        path: 'account/language',
+                        name: 'account-language',
+                        component: () => import('./pages/account/LanguagePage.vue'),
+                    },
+                    {
                         path: 'system',
                         meta: { administratorOnly: true },
                         children: [
