@@ -4,7 +4,7 @@ import { workspaceApi } from '@/api/endpoints';
 import QueryState from '@/components/ui/QueryState.vue';
 import OwnNotificationsForm from './OwnNotificationsForm.vue';
 
-const props = defineProps<{ workspace: { slug: string; name: string }; isNamed: boolean }>();
+const props = defineProps<{ workspace: { slug: string; name: string } }>();
 const queryClient = useQueryClient();
 const queryKey = [props.workspace.slug, 'notifications-mine'];
 const query = useQuery({
@@ -15,8 +15,7 @@ const query = useQuery({
 
 <template>
     <div>
-        <h3 v-if="isNamed" class="mb-3 text-lg font-semibold">{{ workspace.name }}</h3>
-        <QueryState :query="query">
+        <QueryState :query="query" skeleton="form" :count="2">
             <template #default="{ data }">
                 <OwnNotificationsForm
                     :settings="data"

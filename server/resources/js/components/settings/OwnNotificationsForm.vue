@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { workspaceApi } from '@/api/endpoints';
 import type { OwnNotifications, PersonalNotifications } from '@/api/types';
+import FormSection from '@/components/ui/FormSection.vue';
 import FormShell from '@/components/ui/FormShell.vue';
 import NotificationFields from '@/components/users/NotificationFields.vue';
 import { fieldId, useForm } from '@/composables/useForm';
@@ -36,16 +37,18 @@ const form = useForm<PersonalNotifications>({
 </script>
 
 <template>
-    <FormShell :form="form" :action="t('common.save')">
-        <NotificationFields
-            v-model="form.values"
-            :label="t('personal.enabled')"
-            :hint="t(hint, { email: settings.email })"
-            :enabled-id="fieldId(form.id, 'isEnabled')"
-            :severity-id="fieldId(form.id, 'minimumSeverity')"
-            :projects-id="fieldId(form.id, 'projectIds')"
-            :projects-error="form.errors.projectIds"
-            :workspace="slug"
-        />
+    <FormShell :form="form" :action="t('common.save')" is-page>
+        <FormSection :title="t('personal.title')" :text="t('personal.ownText')">
+            <NotificationFields
+                v-model="form.values"
+                :label="t('personal.enabled')"
+                :hint="t(hint, { email: settings.email })"
+                :enabled-id="fieldId(form.id, 'isEnabled')"
+                :severity-id="fieldId(form.id, 'minimumSeverity')"
+                :projects-id="fieldId(form.id, 'projectIds')"
+                :projects-error="form.errors.projectIds"
+                :workspace="slug"
+            />
+        </FormSection>
     </FormShell>
 </template>

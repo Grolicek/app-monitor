@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-const props = defineProps<{ name: string }>();
+const SIZES = { small: 'size-7 text-[0.625rem]', normal: 'size-9 text-xs', large: 'size-14 text-xl' };
+const props = withDefaults(defineProps<{ name: string; size?: keyof typeof SIZES }>(), { size: 'normal' });
 const initials = computed(() => {
     const words = props.name.trim().split(/\s+/);
 
@@ -14,7 +15,8 @@ const initials = computed(() => {
 
 <template>
     <span
-        class="grid size-9 flex-none place-items-center rounded-full bg-accent-wash text-xs font-semibold text-accent-ink"
+        class="grid flex-none place-items-center rounded-full bg-accent-wash font-semibold text-accent-ink"
+        :class="SIZES[size]"
         aria-hidden="true"
         >{{ initials }}</span
     >

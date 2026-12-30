@@ -1,15 +1,14 @@
 <script setup lang="ts">
+import { ApiError } from '@/api/client';
+import ErrorState from '@/components/ui/ErrorState.vue';
 import { setPageTitle } from '@/composables/usePageTitle';
 import { useText } from '@/i18n';
 
 const { t } = useText();
+const missing = new ApiError(404, '');
 setPageTitle(() => t('error.missing.title'));
 </script>
 
 <template>
-    <div class="page py-16">
-        <h1 class="text-3xl font-semibold">{{ t('error.missing.title') }}</h1>
-        <p class="mt-2 max-w-prose text-ink-2">{{ t('error.missing.text') }}</p>
-        <RouterLink :to="{ name: 'home' }" class="btn btn-primary mt-6">{{ t('error.home') }}</RouterLink>
-    </div>
+    <div class="page"><ErrorState :error="missing" is-page /></div>
 </template>

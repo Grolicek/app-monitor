@@ -6,9 +6,8 @@ import EventTable from '@/components/EventTable.vue';
 import TraceView from '@/components/problems/TraceView.vue';
 import CopyValue from '@/components/ui/CopyValue.vue';
 import FactList from '@/components/ui/FactList.vue';
-import PageHead from '@/components/ui/PageHead.vue';
+import PageFrame from '@/components/ui/PageFrame.vue';
 import QueryState from '@/components/ui/QueryState.vue';
-import { setPageTitle } from '@/composables/usePageTitle';
 import { usePolling } from '@/composables/usePolling';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
@@ -49,17 +48,20 @@ function facts(event: EventDetail) {
 function traceOf(event: EventDetail): TraceFrame[] {
     return readTrace(event.payload);
 }
-
-setPageTitle(() => query.data.value?.name ?? t('event.title'));
 </script>
 
 <template>
-    <QueryState :query="query" is-page>
-        <template #default="{ data }">
-            <div class="page pt-6 pb-14 md:pt-8">
-                <PageHead :title="known(`eventType.${data.type}`, data.type)" />
-                <p class="mt-2 max-w-prose font-mono break-words">{{ data.name }}</p>
-                <div class="mt-9 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+    <PageFrame
+        :title="query.data.value ? known(`eventType.${query.data.value.type}`, query.data.value.type) : null"
+        :document-title="query.data.value?.name ?? t('event.title')"
+        :crumbs="[{ label: t('nav.problems'), to: { name: 'problems', params: { workspace: slug } } }]"
+    >
+        <template #below>
+            <p class="max-w-prose font-mono break-words">{{ query.data.value?.name ?? '\u00a0' }}</p>
+        </template>
+        <QueryState :query="query" skeleton="chart">
+            <template #default="{ data }">
+                <div class="grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
                     <div class="min-w-0 space-y-11">
                         <TraceView v-if="traceOf(data).length > 0" :trace="traceOf(data)" :heading="data.name" />
                         <section aria-labelledby="payload">
@@ -85,12 +87,9 @@ setPageTitle(() => query.data.value?.name ?? t('event.title'));
                     <aside :aria-label="t('fact.title')" class="order-first space-y-6 lg:order-none">
                         <FactList :facts="facts(data)" />
                         <CopyValue v-if="data.traceId" :label="t('event.trace')" :value="data.traceId" />
-                        <RouterLink :to="{ name: 'problems', params: { workspace: slug } }" class="link">{{
-                            t('overview.allProblems')
-                        }}</RouterLink>
                     </aside>
                 </div>
-            </div>
-        </template>
-    </QueryState>
+            </template>
+        </QueryState>
+    </PageFrame>
 </template>

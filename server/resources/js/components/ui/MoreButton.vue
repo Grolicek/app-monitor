@@ -8,6 +8,6 @@ const { t } = useText();
 
 <template>
     <button v-if="hasMore" type="button" class="btn mt-6" :aria-busy="isLoading" @click="emit('more')">
-        {{ isLoading ? t('common.loading') : t('common.more') }}
+        {{ t('common.more') }}
     </button>
 </template>

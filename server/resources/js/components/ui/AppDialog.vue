@@ -36,7 +36,7 @@ function focusContent(event: Event): void {
             <div class="pointer-events-none fixed inset-0 z-50 grid items-end sm:place-items-center sm:p-6">
                 <DialogContent
                     class="panel pointer-events-auto max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-sheet shadow-float sm:max-h-[85dvh] sm:rounded-xl"
-                    :class="width === 'wide' ? 'sm:max-w-2xl' : 'sm:max-w-md'"
+                    :class="width === 'wide' ? 'sm:max-w-3xl' : 'sm:max-w-xl'"
                     v-bind="description ? {} : { 'aria-describedby': undefined }"
                     @open-auto-focus="focusContent"
                 >

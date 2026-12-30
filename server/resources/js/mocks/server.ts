@@ -1,9 +1,20 @@
 import type { HealthFinding, ProblemState, ProblemSummary } from '@/api/types';
 import { isLocale, preferredLocale } from '@/i18n';
 import * as fixtures from './fixtures';
+import * as system from './system';
 
 export type MockScenario =
-    'pending' | 'nomail' | 'unhealthy' | 'broken' | 'warning' | 'calm' | 'handled' | 'empty' | 'guest' | 'setup';
+    | 'failing'
+    | 'pending'
+    | 'nomail'
+    | 'unhealthy'
+    | 'broken'
+    | 'warning'
+    | 'calm'
+    | 'handled'
+    | 'empty'
+    | 'guest'
+    | 'setup';
 
 function json(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -97,7 +108,9 @@ function readWorkspace(scenario: MockScenario, path: string, url: URL): Response
     switch (path.replace(/\/\d+/g, '/#').replace(/^\/projects\/[^/]+/, '/projects/@')) {
         case '/overview':
             return record(
-                fixtures.overview(['guest', 'setup', 'unhealthy'].includes(scenario) ? 'broken' : (scenario as 'calm')),
+                fixtures.overview(
+                    ['failing', 'guest', 'setup', 'unhealthy'].includes(scenario) ? 'broken' : (scenario as 'calm'),
+                ),
             );
         case '/health':
             return record({ findings: healthFindings(scenario) });
@@ -144,6 +157,15 @@ function readWorkspace(scenario: MockScenario, path: string, url: URL): Response
             });
         case '/members':
             return list(fixtures.members);
+        case '/members/#': {
+            const member = fixtures.members.find((entry) => entry.id === id);
+
+            return record(member === undefined ? null : system.memberDetail(member));
+        }
+        case '/audit':
+            return list(system.audit);
+        case '/directory/people':
+            return list(system.directoryPeople);
         case '/settings':
             return record({ name: 'Acme', locale: 'en', timezone: 'Europe/Bratislava', digestTime: '08:00' });
         case '/modules':
@@ -168,6 +190,14 @@ function writeWorkspace(scenario: MockScenario, path: string, method: string): R
         return record({ ...fixtures.environment(2), token: TOKEN });
     }
 
+    if (method === 'POST' && path === '/channels') {
+        return record(fixtures.channels[0]);
+    }
+
+    if (method === 'POST' && path.endsWith('/checks')) {
+        return record(fixtures.checks[0]);
+    }
+
     if (path === '/exports') {
         return record({ ...fixtures.exportList[0], token: TOKEN });
     }
@@ -180,6 +210,16 @@ function writeWorkspace(scenario: MockScenario, path: string, method: string): R
         });
     }
 
+    const member = fixtures.members.find((entry) => entry.id === Number(/^\/members\/(\d+)/.exec(path)?.[1]));
+
+    if (member !== undefined && path.endsWith('/account')) {
+        return record({ ...system.memberDetail(member), resetUrl: null });
+    }
+
+    if (path.endsWith('/account/password-link')) {
+        return record({ isMailed: false, url: `${window.location.origin}/reset-password/abc` });
+    }
+
     if (method === 'POST' && path === '/projects') {
         return record(fixtures.projects[0]);
     }
@@ -187,12 +227,51 @@ function writeWorkspace(scenario: MockScenario, path: string, method: string): R
     return method === 'DELETE' || path.endsWith('/test') ? done() : json({ data: {} });
 }
 
+function answerSystem(path: string, method: string): Response {
+    const section = /^\/settings\/(\w+)$/.exec(path)?.[1];
+
+    if (section !== undefined) {
+        return record(system.systemSection(section));
+    }
+
+    if (path.endsWith('/test')) {
+        return record({
+            isOk: true,
+            message: 'The connection works.',
+            details: [{ label: 'Server', value: 'dc1.example.com' }],
+        });
+    }
+
+    switch (path) {
+        case '/status':
+            return record(system.systemStatus);
+        case '/workspaces':
+            return method === 'GET' ? list(system.systemWorkspaces) : record(system.systemWorkspaces[1]);
+        case '/audit':
+            return list(system.audit);
+        default:
+            return done();
+    }
+}
+
 export function answer(scenario: MockScenario, url: URL, init: RequestInit): Response {
     const method = init.method ?? 'GET';
     const inside = /^\/api\/v1\/workspaces\/[^/]+(\/.*)$/.exec(url.pathname)?.[1];
 
+    if (scenario === 'failing' && inside !== undefined && method === 'GET' && inside !== '/overview') {
+        return json({ message: '' }, 500);
+    }
+
     if (inside !== undefined) {
         return method === 'GET' ? readWorkspace(scenario, inside, url) : writeWorkspace(scenario, inside, method);
+    }
+
+    if (url.pathname.startsWith('/api/v1/system')) {
+        return answerSystem(url.pathname.replace('/api/v1/system', ''), method);
+    }
+
+    if (url.pathname === '/api/v1/account/sessions' && method === 'GET') {
+        return list(system.sessions);
     }
 
     if (url.pathname === '/api/v1/session') {

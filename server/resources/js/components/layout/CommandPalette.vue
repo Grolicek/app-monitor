@@ -5,7 +5,8 @@ import { useRouter, type RouteLocationRaw } from 'vue-router';
 import type { Status } from '@/api/types';
 import StatusMark from '@/components/ui/StatusMark.vue';
 import { usePolling } from '@/composables/usePolling';
-import { homeWorkspace } from '@/composables/useSession';
+import { useSections } from '@/composables/useSections';
+import { homeWorkspace, useSession } from '@/composables/useSession';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { useDebounced } from '@/composables/useDebounced';
 import { useText } from '@/i18n';
@@ -28,6 +29,8 @@ const MAXIMUM_PER_GROUP = 6;
 const { t, counted } = useText();
 const router = useRouter();
 const { slug, isOwner } = useWorkspace();
+const { user } = useSession();
+const { groupsOf } = useSections();
 const term = ref('');
 const search = useDebounced(term, 200);
 const active = ref(0);
@@ -44,22 +47,33 @@ const problems = usePolling({
 
 const params = computed(() => ({ workspace: slug.value === '' ? homeWorkspace() : slug.value }));
 const pages = computed<Command[]>(() => {
-    const names = ['overview', 'problems', 'projects'];
-
-    if (isOwner.value) {
-        names.push('users', 'settings-projects', 'settings-channels', 'settings-exports', 'settings-workspace');
-    }
-
+    const names = isOwner.value ? ['overview', 'problems', 'projects', 'users'] : ['overview', 'problems', 'projects'];
     const targets = names.map<Command>((name) => ({
         id: name,
         group: 'pages',
-        label: t(`palette.page.${name}`),
+        label: t(`nav.${name}`),
         to: { name, params: params.value } as RouteLocationRaw,
     }));
+    const areas = (['settings', 'system', 'account'] as const).filter(
+        (area) =>
+            area === 'account' ||
+            (area === 'settings' && isOwner.value) ||
+            (area === 'system' && user.value?.isAdministrator === true),
+    );
+    const sections = areas.flatMap((area) =>
+        groupsOf(area).flatMap((group) =>
+            group.entries.map<Command>((entry) => ({
+                id: entry.name,
+                group: 'pages',
+                label: `${t(`section.area.${area}`)}, ${entry.label}`,
+                to: entry.to,
+            })),
+        ),
+    );
 
     return [
         ...targets,
-        { id: 'account', group: 'pages', label: t('nav.account'), to: { name: 'account' } },
+        ...sections,
         { id: 'help', group: 'pages', label: t('nav.shortcuts'), run: () => emit('help') },
     ];
 });

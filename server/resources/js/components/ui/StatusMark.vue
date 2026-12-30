@@ -12,7 +12,7 @@ const text = computed(() => props.label ?? t(`status.${props.status}`));
 </script>
 
 <template>
-    <span class="inline-flex items-center gap-2">
+    <span class="inline-flex items-center gap-2 align-middle">
         <StatusGlyph :status="status" :size="size" />
         <span :class="hideLabel ? 'sr-only' : undefined">{{ text }}</span>
     </span>

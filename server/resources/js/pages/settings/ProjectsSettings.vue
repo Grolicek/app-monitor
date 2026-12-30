@@ -1,67 +1,74 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import type { Project, Status } from '@/api/types';
 import ProjectForm from '@/components/settings/ProjectForm.vue';
 import AppDialog from '@/components/ui/AppDialog.vue';
+import DataTable, { type Column } from '@/components/ui/DataTable.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
-import PageHead from '@/components/ui/PageHead.vue';
+import PageFrame from '@/components/ui/PageFrame.vue';
 import QueryState from '@/components/ui/QueryState.vue';
-import type { Project } from '@/api/types';
-import { setPageTitle } from '@/composables/usePageTitle';
+import StatusMark from '@/components/ui/StatusMark.vue';
 import { usePolling } from '@/composables/usePolling';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
+import { worstStatus } from '@/lib/services';
 
 const { t, known } = useText();
 const router = useRouter();
 const { slug } = useWorkspace();
 const projects = usePolling({ key: ['projects'], load: (api, signal) => api.projects(signal), every: false });
 const isCreating = ref(false);
+const statusOf = (project: Project): Status => worstStatus(project.environments);
+const columns = computed<Column<Project>[]>(() => [
+    { key: 'project', label: t('project.one'), sortBy: (project) => project.name },
+    { key: 'platform', label: t('project.platform'), sortBy: (project) => project.platform },
+    { key: 'environments', label: t('project.environments'), sortBy: (project) => project.environments.length },
+    { key: 'state', label: t('module.state'), sortBy: statusOf },
+]);
 
-function openProject(project: Project): void {
+const placeOf = (project: Project, section = '') => ({
+    name: 'settings-project',
+    params: { workspace: slug.value, project: project.slug, section },
+});
+
+function openCreated(project: Project): void {
     isCreating.value = false;
-    void router.push({ name: 'settings-project', params: { workspace: slug.value, project: project.slug } });
+    void router.push(placeOf(project, 'environments'));
 }
-
-setPageTitle(() => t('settings.projects'));
 </script>
 
 <template>
-    <div>
-        <PageHead :title="t('settings.projects')">
-            <template #actions
-                ><button type="button" class="btn btn-primary" @click="isCreating = true">
-                    {{ t('project.create') }}
-                </button></template
-            >
-        </PageHead>
-        <QueryState :query="projects" class="mt-7">
+    <PageFrame :title="t('section.settings-projects')" :text="t('project.text')">
+        <template v-if="projects.data.value?.length !== 0" #actions>
+            <button type="button" class="btn btn-primary" @click="isCreating = true">{{ t('project.create') }}</button>
+        </template>
+        <QueryState :query="projects" skeleton="table" :count="4" :columns="4">
             <template #default="{ data }">
-                <EmptyState v-if="data.length === 0" :title="t('project.none')" :text="t('project.noneText')" />
-                <div v-else class="card-list">
-                    <section
-                        v-for="project in data"
-                        :key="project.id"
-                        class="grid gap-x-8 gap-y-2 border-b border-line py-4 md:grid-cols-[14rem_minmax(0,1fr)]"
-                    >
-                        <div>
-                            <h2 class="font-semibold">
-                                <RouterLink
-                                    :to="{
-                                        name: 'settings-project',
-                                        params: { workspace: slug, project: project.slug },
-                                    }"
-                                    class="link"
-                                    >{{ project.name }}</RouterLink
-                                >
-                            </h2>
-                            <p class="text-sm text-ink-2">
-                                {{ known(`platform.${project.platform}`, project.platform)
-                                }}<template v-if="project.observeOnly">, {{ t('projects.observing') }}</template>
-                            </p>
-                        </div>
-                        <ul class="flex flex-wrap gap-x-6 gap-y-1">
-                            <li v-for="environment in project.environments" :key="environment.environmentId">
+                <EmptyState v-if="data.length === 0" :title="t('project.none')" :text="t('project.noneText')">
+                    <button type="button" class="btn btn-primary" @click="isCreating = true">
+                        {{ t('project.create') }}
+                    </button>
+                </EmptyState>
+                <DataTable
+                    v-else
+                    :label="t('section.settings-projects')"
+                    :columns="columns"
+                    :rows="data"
+                    :to="(project) => placeOf(project)"
+                >
+                    <template #project="{ row }">
+                        <span class="flex flex-wrap items-center gap-x-2">
+                            <RouterLink :to="placeOf(row)" class="font-semibold no-underline hover:underline">{{
+                                row.name
+                            }}</RouterLink>
+                            <span v-if="row.observeOnly" class="badge">{{ t('projects.observing') }}</span>
+                        </span>
+                    </template>
+                    <template #platform="{ row }">{{ known(`platform.${row.platform}`, row.platform) }}</template>
+                    <template #environments="{ row }">
+                        <ul v-if="row.environments.length > 0" class="flex flex-wrap gap-x-4 gap-y-1">
+                            <li v-for="environment in row.environments" :key="environment.environmentId">
                                 <RouterLink
                                     :to="{
                                         name: 'settings-environment',
@@ -71,16 +78,15 @@ setPageTitle(() => t('settings.projects'));
                                     >{{ environment.environmentName }}</RouterLink
                                 >
                             </li>
-                            <li v-if="project.environments.length === 0" class="text-ink-2">
-                                {{ t('projects.noEnvironment') }}
-                            </li>
                         </ul>
-                    </section>
-                </div>
+                        <span v-else class="text-ink-2">{{ t('projects.noEnvironment') }}</span>
+                    </template>
+                    <template #state="{ row }"><StatusMark :status="statusOf(row)" /></template>
+                </DataTable>
             </template>
         </QueryState>
         <AppDialog v-model:open="isCreating" :title="t('project.create')"
-            ><ProjectForm @saved="openProject"
+            ><ProjectForm @saved="openCreated"
         /></AppDialog>
-    </div>
+    </PageFrame>
 </template>

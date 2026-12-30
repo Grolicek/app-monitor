@@ -19,7 +19,7 @@ const isTroubled = (status: string): boolean => status === 'critical' || status 
 </script>
 
 <template>
-    <QueryState :query="queues">
+    <QueryState :query="queues" skeleton="table" :count="3" :columns="7">
         <template #default="{ data }">
             <EmptyState v-if="data.length === 0" :title="t('queue.none')" :text="t('queue.noneText')" />
             <div v-else class="data-table-stack">

@@ -71,6 +71,24 @@ describe.each([
         expect(different).toEqual([]);
     });
 
+    it('are the labels of the system settings', () => {
+        const source = readFileSync(join(process.cwd(), 'lang', locale, 'fields.php'), 'utf8');
+        const body = /\n {4}'system' => \[\n([\s\S]*?)\n {4}\],/.exec(source)?.[1] ?? '';
+        const labels = Object.fromEntries(
+            [...body.matchAll(/^ {8}'(\w+)' => \[\n([\s\S]*?)\n {8}\],/gm)].map((group) => [
+                group[1],
+                Object.fromEntries(
+                    [...(group[2] ?? '').matchAll(/^ {12}'(\w+)' => '((?:[^'\\]|\\.)*)',$/gm)].map((field) => [
+                        field[1],
+                        field[2],
+                    ]),
+                ),
+            ]),
+        );
+
+        expect(labels).toEqual(read(texts, 'system.field'));
+    });
+
     it('are the labels of modules and limits', () => {
         const single = Object.fromEntries(Object.entries(moduleFields).filter(([name]) => !name.includes('*')));
         const limits = Object.entries(attributes).filter(([name]) => name.startsWith('limits.'));

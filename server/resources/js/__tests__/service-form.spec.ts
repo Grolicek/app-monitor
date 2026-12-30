@@ -27,7 +27,7 @@ describe('a copy of starting values', () => {
 describe('the services of an app', () => {
     it('opens the form of a service that needs another one', async () => {
         const { wrapper } = await mountAt(ServicesPanel, { props: { services } });
-        await wrapper.get('li button').trigger('click');
+        await wrapper.get('tbody button').trigger('click');
         await flushPromises();
 
         expect(document.querySelectorAll('[role="dialog"] input').length).toBeGreaterThan(1);

@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/vue-query';
 import { useNotice } from './useNotice';
 import { useWorkspace } from './useWorkspace';
 import { useText } from '@/i18n';
+import { failureText } from '@/lib/failure';
 
 export function useRefresh() {
     const { slug } = useWorkspace();
@@ -18,8 +19,8 @@ export function useRefresh() {
             await action();
 
             return true;
-        } catch {
-            fail(t('form.failed'));
+        } catch (error) {
+            fail(failureText(error, t('form.failed')));
 
             return false;
         }

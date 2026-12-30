@@ -3,6 +3,24 @@ import type { ConfigValue, ModuleConfig, ModuleField, ModuleForm } from '@/api/t
 export type FieldDraft = string | boolean | number[] | null;
 export type ConfigDraft = Record<string, FieldDraft>;
 
+export type FieldPart = 'connection' | 'content' | 'fixes';
+
+const CONTENT_TYPES: ModuleField['type'][] = ['project_list', 'environment_list', 'boolean'];
+
+export function partOf(field: ModuleField): FieldPart {
+    if (CONTENT_TYPES.includes(field.type)) {
+        return 'content';
+    }
+
+    return /^fix[A-Z]/.test(field.name) ? 'fixes' : 'connection';
+}
+
+export function withoutSecrets(form: ModuleForm, draft: ConfigDraft): ConfigDraft {
+    const secrets = form.fields.filter((field) => field.type === 'secret').map((field) => [field.name, '']);
+
+    return { ...draft, ...Object.fromEntries(secrets) };
+}
+
 function initialValue(field: ModuleField, saved: ConfigValue | undefined): FieldDraft {
     const value = saved === undefined ? (field.default ?? null) : saved;
 

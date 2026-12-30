@@ -28,7 +28,7 @@ function resultOf(task: ScheduledTask): string {
 </script>
 
 <template>
-    <QueryState :query="tasks">
+    <QueryState :query="tasks" skeleton="table" :columns="6">
         <template #default="{ data }">
             <EmptyState v-if="data.length === 0" :title="t('schedule.none')" :text="t('schedule.noneText')" />
             <div v-else class="data-table-stack">

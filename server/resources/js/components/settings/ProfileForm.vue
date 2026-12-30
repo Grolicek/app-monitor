@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { account } from '@/api/endpoints';
 import type { Locale } from '@/api/types';
+import FormSection from '@/components/ui/FormSection.vue';
 import FormShell from '@/components/ui/FormShell.vue';
 import PasswordField from '@/components/ui/PasswordField.vue';
 import SelectField from '@/components/ui/SelectField.vue';
@@ -42,6 +43,7 @@ const form = useForm({
         succeed(newEmail === null ? t('account.profileSaved') : t('account.linkSent', { email: newEmail }));
     },
 });
+const isManaged = computed(() => user.value?.source !== 'local');
 const asksForPassword = computed(() => changesEmail(form.values.email));
 
 function changesEmail(value: string): boolean {
@@ -50,45 +52,50 @@ function changesEmail(value: string): boolean {
 </script>
 
 <template>
-    <FormShell :form="form" :action="t('account.saveProfile')">
-        <TextField
-            :id="fieldId(form.id, 'name')"
-            v-model="form.values.name"
-            :label="t('field.yourName')"
-            autocomplete="name"
-            :error="form.errors.name"
-        />
-        <TextField
-            :id="fieldId(form.id, 'email')"
-            v-model="form.values.email"
-            :label="t('field.email')"
-            type="email"
-            autocomplete="email"
-            autocapitalize="none"
-            spellcheck="false"
-            :readonly="!mailEnabled"
-            :hint="mailEnabled ? undefined : t('account.emailNeedsMail')"
-            :error="form.errors.email"
-        />
-        <PasswordField
-            v-if="asksForPassword"
-            :id="fieldId(form.id, 'current_password')"
-            v-model="form.values.current_password"
-            :label="t('field.currentPassword')"
-            :hint="t('account.emailNeedsPassword')"
-            autocomplete="current-password"
-            :error="form.errors.current_password"
-        />
-        <SelectField
-            :id="fieldId(form.id, 'locale')"
-            v-model="form.values.locale"
-            :label="t('account.language')"
-            width="short"
-            :options="[
-                { value: 'en', label: 'English' },
-                { value: 'sk', label: 'Slovenčina' },
-            ]"
-            :error="form.errors.locale"
-        />
+    <FormShell :form="form" :action="t('account.saveProfile')" is-page>
+        <FormSection :title="t('member.person')" :text="isManaged ? t('account.managedText') : t('account.personText')">
+            <TextField
+                :id="fieldId(form.id, 'name')"
+                v-model="form.values.name"
+                :label="t('field.yourName')"
+                autocomplete="name"
+                :readonly="isManaged"
+                :error="form.errors.name"
+            />
+            <TextField
+                :id="fieldId(form.id, 'email')"
+                v-model="form.values.email"
+                :label="t('field.email')"
+                type="email"
+                autocomplete="email"
+                autocapitalize="none"
+                spellcheck="false"
+                :readonly="isManaged || !mailEnabled"
+                :hint="mailEnabled || isManaged ? undefined : t('account.emailNeedsMail')"
+                :error="form.errors.email"
+            />
+            <PasswordField
+                v-if="asksForPassword"
+                :id="fieldId(form.id, 'current_password')"
+                v-model="form.values.current_password"
+                :label="t('field.currentPassword')"
+                :hint="t('account.emailNeedsPassword')"
+                autocomplete="current-password"
+                :error="form.errors.current_password"
+            />
+        </FormSection>
+        <FormSection :title="t('account.language')" :text="t('account.languageText')">
+            <SelectField
+                :id="fieldId(form.id, 'locale')"
+                v-model="form.values.locale"
+                :label="t('account.language')"
+                width="short"
+                :options="[
+                    { value: 'en', label: 'English' },
+                    { value: 'sk', label: 'Slovenčina' },
+                ]"
+                :error="form.errors.locale"
+            />
+        </FormSection>
     </FormShell>
 </template>

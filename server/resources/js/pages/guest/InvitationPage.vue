@@ -6,7 +6,7 @@ import { ApiError } from '@/api/client';
 import { account } from '@/api/endpoints';
 import SignedInInvitation from '@/components/account/SignedInInvitation.vue';
 import FormShell from '@/components/ui/FormShell.vue';
-import LoadingState from '@/components/ui/LoadingState.vue';
+import SkeletonBlock from '@/components/ui/SkeletonBlock.vue';
 import PasswordField from '@/components/ui/PasswordField.vue';
 import TextField from '@/components/ui/TextField.vue';
 import { fieldId, useForm } from '@/composables/useForm';
@@ -110,6 +110,6 @@ setPageTitle(() => t('invitation.page'));
             <p class="mt-3 text-ink-2">{{ t(isUsed ? 'invitation.usedText' : 'invitation.brokenText') }}</p>
             <RouterLink :to="{ name: 'login' }" class="btn mt-6">{{ t('login.action') }}</RouterLink>
         </div>
-        <LoadingState v-else :lines="3" />
+        <SkeletonBlock v-else shape="text" />
     </div>
 </template>

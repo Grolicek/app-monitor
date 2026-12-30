@@ -7,12 +7,11 @@ import MuteDialog from '@/components/problems/MuteDialog.vue';
 import ProblemRow from '@/components/problems/ProblemRow.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import FilterSelect from '@/components/ui/FilterSelect.vue';
+import PageFrame from '@/components/ui/PageFrame.vue';
 import PagedState from '@/components/ui/PagedState.vue';
 import SearchField from '@/components/ui/SearchField.vue';
-import SectionNav from '@/components/ui/SectionNav.vue';
 import { useHotkeys, type Hotkey } from '@/composables/useHotkeys';
 import { usePagedList } from '@/composables/usePagedList';
-import { setPageTitle } from '@/composables/usePageTitle';
 import { POLL, usePolling } from '@/composables/usePolling';
 import { useProblemActions } from '@/composables/useProblemActions';
 import { useWorkspace } from '@/composables/useWorkspace';
@@ -141,14 +140,11 @@ useHotkeys(() => {
 
     return { ...moving, ...(canAct.value ? acting : {}), ...search };
 });
-setPageTitle(() => t('nav.problems'));
 </script>
 
 <template>
-    <div class="page pt-6 pb-14 md:pt-8">
-        <h1 class="text-3xl font-semibold tracking-[-0.025em]">{{ t('nav.problems') }}</h1>
-        <SectionNav class="mt-6" :links="states" :label="t('problems.states')" />
-        <div role="search" class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+    <PageFrame :title="t('nav.problems')" :tabs="states" :tabs-label="t('problems.states')">
+        <div role="search" class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
             <SearchField
                 ref="searchField"
                 class="col-span-2 lg:col-span-1"
@@ -207,6 +203,7 @@ setPageTitle(() => t('nav.problems'));
                     </EmptyState>
                     <EmptyState
                         v-else
+                        is-good
                         :title="t(`problems.none.${filters.state ?? 'unresolved'}`)"
                         :text="t('problems.noneText')"
                     />
@@ -219,5 +216,5 @@ setPageTitle(() => t('nav.problems'));
             :problem-id="mutedProblem.id"
             :title="mutedProblem.title"
         />
-    </div>
+    </PageFrame>
 </template>

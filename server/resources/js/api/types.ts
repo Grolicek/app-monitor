@@ -3,6 +3,7 @@ export type Severity = 'warning' | 'critical';
 export type ProblemState = 'open' | 'acknowledged' | 'muted' | 'resolved';
 export type Role = 'owner' | 'member' | 'viewer';
 export type Locale = 'en' | 'sk';
+export type AccountSource = 'local' | 'directory' | 'sso';
 export type MetricType = 'request' | 'job_attempt' | 'scheduled_task';
 export type MetricRange = '1h' | '24h' | '7d' | '30d';
 export type GroupSort = 'count' | 'failures' | 'p95';
@@ -20,6 +21,9 @@ export interface User {
     pendingEmail: string | null;
     locale: Locale;
     twoFactorEnabled: boolean;
+    isAdministrator: boolean;
+    source: AccountSource;
+    mustEnableTwoFactor: boolean;
 }
 
 export interface WorkspaceAccess {
@@ -34,6 +38,7 @@ export interface Session {
     user: User | null;
     workspaces: WorkspaceAccess[];
     oidc: { enabled: boolean; label: string | null };
+    signIn: { password: boolean; directory: { enabled: boolean; label: string | null }; usesUsername: boolean };
     mailEnabled: boolean;
     setupRequired: boolean;
 }
@@ -343,6 +348,8 @@ export interface Member {
     id: number;
     user: { id: number; name: string; email: string };
     role: Role;
+    source: AccountSource;
+    isAdministrator: boolean;
     isPending?: boolean;
     isBlocked: boolean;
     projectIds: number[] | null;
@@ -350,6 +357,88 @@ export interface Member {
     lastSeenAt: string | null;
     invitedAt: string | null;
     notifications: PersonalNotifications;
+}
+
+export interface AccountSession {
+    id: string;
+    ip: string | null;
+    browser: string | null;
+    system: string | null;
+    lastActiveAt: string;
+    isCurrent: boolean;
+}
+
+export interface MemberDetail extends Member {
+    account: {
+        username: string | null;
+        locale: Locale;
+        isEmailConfirmed: boolean;
+        createdAt: string;
+        directorySyncedAt: string | null;
+        isSsoLinked: boolean;
+        workspaces: string[] | null;
+    };
+    sessions: AccountSession[];
+    can: { manageAccount: boolean; changeSource: boolean; setAdministrator: boolean; remove: boolean };
+    sources: AccountSource[];
+}
+
+export interface AccountChange {
+    name?: string;
+    email?: string;
+    source?: AccountSource;
+    username?: string | null;
+    isAdministrator?: boolean;
+}
+
+export interface DirectoryPerson {
+    username: string;
+    name: string;
+    email: string;
+    isMember: boolean;
+}
+
+export interface AuditEntry {
+    id: number;
+    action: string;
+    actor: PersonReference | null;
+    subject: { type: string; id: number | null; name: string } | null;
+    changes: { field: string; before: unknown; after: unknown }[];
+    ip: string | null;
+    createdAt: string;
+}
+
+export type SystemValue = string | number | boolean | string[] | { group: string; role: Role }[] | null;
+
+export interface SystemSection {
+    section: string;
+    values: Record<string, SystemValue>;
+    secrets: Record<string, boolean>;
+    origins: Record<string, 'interface' | 'server' | 'default'>;
+    updatedAt: string | null;
+    updatedBy: PersonReference | null;
+}
+
+export interface SystemTest {
+    isOk: boolean;
+    message: string;
+    details: { label: string; value: string }[];
+}
+
+export interface SystemStatus {
+    version: string;
+    startedChecks: { key: string; status: Status; value: string | null; at: string | null }[];
+    facts: { key: string; value: string | number | null }[];
+}
+
+export interface SystemWorkspace {
+    id: number;
+    slug: string;
+    name: string;
+    users: number;
+    projects: number;
+    role: Role | null;
+    createdAt: string;
 }
 
 export interface PersonalNotifications {

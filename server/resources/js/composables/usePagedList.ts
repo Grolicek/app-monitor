@@ -5,22 +5,22 @@ import type { Page } from '@/api/types';
 import { intervalOf } from './usePolling';
 import { useWorkspace } from './useWorkspace';
 
-interface PagedOptions<T, M> {
+interface PagedQueryOptions<T, M> {
     key: MaybeRefOrGetter<readonly unknown[]>;
-    load: (api: WorkspaceApi, cursor: string | null, signal: AbortSignal) => Promise<Page<T, M>>;
+    load: (cursor: string | null, signal: AbortSignal) => Promise<Page<T, M>>;
     every: number | false;
+    enabled?: MaybeRefOrGetter<boolean>;
 }
 
-export function usePagedList<T, M = object>(options: PagedOptions<T, M>) {
-    const { slug, api } = useWorkspace();
+export function usePagedQuery<T, M = object>(options: PagedQueryOptions<T, M>) {
     const query = useInfiniteQuery({
-        queryKey: computed(() => [slug.value, ...toValue(options.key)]),
-        queryFn: ({ pageParam, signal }) => options.load(api.value, pageParam, signal),
+        queryKey: computed(() => [...toValue(options.key)]),
+        queryFn: ({ pageParam, signal }) => options.load(pageParam, signal),
         initialPageParam: null as string | null,
         getNextPageParam: (page) => page.meta.nextCursor,
         refetchInterval: intervalOf(options.every),
         placeholderData: keepPreviousData,
-        enabled: computed(() => slug.value !== ''),
+        enabled: computed(() => toValue(options.enabled ?? true)),
     });
 
     return {
@@ -30,6 +30,22 @@ export function usePagedList<T, M = object>(options: PagedOptions<T, M>) {
         hasMore: computed(() => query.hasNextPage.value),
         isLoadingMore: computed(() => query.isFetchingNextPage.value),
         more: () => void query.fetchNextPage(),
-        retry: () => void query.refetch(),
     };
+}
+
+interface PagedOptions<T, M> {
+    key: MaybeRefOrGetter<readonly unknown[]>;
+    load: (api: WorkspaceApi, cursor: string | null, signal: AbortSignal) => Promise<Page<T, M>>;
+    every: number | false;
+}
+
+export function usePagedList<T, M = object>(options: PagedOptions<T, M>) {
+    const { slug, api } = useWorkspace();
+
+    return usePagedQuery<T, M>({
+        key: () => [slug.value, ...toValue(options.key)],
+        load: (cursor, signal) => options.load(api.value, cursor, signal),
+        every: options.every,
+        enabled: () => slug.value !== '',
+    });
 }

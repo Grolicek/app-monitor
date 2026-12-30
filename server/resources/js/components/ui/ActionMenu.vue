@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Component } from 'vue';
 import {
     DropdownMenuContent,
     DropdownMenuItem,
@@ -11,6 +12,7 @@ export interface MenuEntry {
     key: string;
     label: string;
     note?: string;
+    icon?: Component;
     isCurrent?: boolean;
     isDanger?: boolean;
     select: () => void;
@@ -40,6 +42,15 @@ withDefaults(defineProps<{ entries: MenuEntry[]; label?: string; triggerClass?: 
                     :aria-current="entry.isCurrent ? 'true' : undefined"
                     @select="entry.select"
                 >
+                    <component
+                        :is="entry.icon"
+                        v-if="entry.icon"
+                        :size="17"
+                        :stroke-width="1.9"
+                        aria-hidden="true"
+                        class="flex-none"
+                        :class="entry.isDanger ? undefined : 'text-ink-2'"
+                    />
                     <span class="min-w-0">
                         <span class="block" :class="entry.isCurrent ? 'font-semibold' : undefined">{{
                             entry.label

@@ -9,19 +9,20 @@ export interface FactEntry {
     href?: string;
 }
 
-const props = defineProps<{ facts: FactEntry[] }>();
+const props = defineProps<{ facts: FactEntry[]; isBare?: boolean }>();
 const visible = computed(() => props.facts.filter((fact) => fact.value));
 </script>
 
 <template>
-    <dl class="card px-4 py-1.5 md:px-5">
+    <dl :class="isBare ? '-my-2' : 'card px-4 py-1.5 md:px-5'">
         <div
             v-for="fact in visible"
             :key="fact.label"
-            class="flex items-baseline justify-between gap-4 border-b border-line py-2 last:border-b-0"
+            :class="isBare ? 'fact-wide' : 'flex items-baseline justify-between gap-4'"
+            class="border-b border-line py-2.5 last:border-b-0"
         >
             <dt class="flex-none text-sm text-ink-2">{{ fact.label }}</dt>
-            <dd class="min-w-0 text-right break-words tnum">
+            <dd class="min-w-0 break-words tnum" :class="isBare ? undefined : 'text-right'">
                 <RouterLink v-if="fact.to" :to="fact.to" class="link">{{ fact.value }}</RouterLink>
                 <a v-else-if="fact.href" :href="fact.href" class="link" target="_blank" rel="noreferrer">{{
                     fact.value

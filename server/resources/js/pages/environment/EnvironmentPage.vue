@@ -4,13 +4,10 @@ import { useRoute } from 'vue-router';
 import type { EnvironmentDetail } from '@/api/types';
 import QuietDialog from '@/components/QuietDialog.vue';
 import Moment from '@/components/ui/Moment.vue';
-import PageHead from '@/components/ui/PageHead.vue';
-import QueryState from '@/components/ui/QueryState.vue';
-import SectionNav from '@/components/ui/SectionNav.vue';
+import PageFrame from '@/components/ui/PageFrame.vue';
 import StatusMark from '@/components/ui/StatusMark.vue';
 import { useEnvironment } from '@/composables/useEnvironment';
 import { useNow } from '@/composables/useNow';
-import { setPageTitle } from '@/composables/usePageTitle';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
 
@@ -45,58 +42,57 @@ function isQuiet(data: EnvironmentDetail): boolean {
     return data.quietUntil !== null && new Date(data.quietUntil) > now.value;
 }
 
-setPageTitle(() =>
-    environment.value === null
-        ? t('nav.projects')
-        : `${environment.value.projectName} ${environment.value.environmentName}`,
+const title = computed(() =>
+    environment.value === null ? null : `${environment.value.projectName} ${environment.value.environmentName}`,
 );
+const crumbs = computed(() => {
+    const all = [{ label: t('nav.projects'), to: { name: 'projects', params: { workspace: slug.value } } }];
+
+    if (environment.value !== null) {
+        const { projectName, projectSlug } = environment.value;
+        const params = { workspace: slug.value, project: projectSlug };
+        all.push({ label: projectName, to: { name: 'project', params } });
+    }
+
+    return all;
+});
 </script>
 
 <template>
-    <QueryState :query="query" is-page>
-        <template #default="{ data }">
-            <div class="page pt-6 pb-14 md:pt-8">
-                <PageHead
-                    :title="`${data.projectName} ${data.environmentName}`"
-                    :crumbs="[
-                        { label: t('nav.projects'), to: { name: 'projects', params: { workspace: slug } } },
-                        {
-                            label: data.projectName,
-                            to: { name: 'project', params: { workspace: slug, project: data.projectSlug } },
-                        },
-                    ]"
-                >
-                    <template v-if="isOwner" #actions>
-                        <button type="button" class="btn" @click="isQuietOpen = true">
-                            {{ isQuiet(data) ? t('quiet.change') : t('quiet.start') }}
-                        </button>
-                        <RouterLink
-                            :to="{ name: 'settings-environment', params: { workspace: slug, environment: id } }"
-                            class="btn"
-                            >{{ t('environment.settings') }}</RouterLink
-                        >
-                    </template>
-                    <template #below>
-                        <p class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
-                            <StatusMark :status="data.status" class="font-semibold text-ink" />
-                            <RouterLink
-                                v-if="openProblems(data) > 0"
-                                :to="{ name: 'problems', params: { workspace: slug }, query: { environment: id } }"
-                                class="link text-ink"
-                                >{{ counted('count.problems', openProblems(data)) }}</RouterLink
-                            >
-                            <span>{{ t('environment.lastEvent') }} <Moment :at="data.lastEventAt" /></span>
-                            <span v-if="data.release">{{ t('environment.release', { version: data.release }) }}</span>
-                            <span v-if="isQuiet(data) && data.quietUntil" class="font-semibold text-ink">{{
-                                t('quiet.until', { time: format.moment(data.quietUntil) })
-                            }}</span>
-                        </p>
-                    </template>
-                </PageHead>
-                <SectionNav class="mt-7" :links="links" :label="t('environment.panes')" />
-                <div class="pt-8"><RouterView /></div>
-                <QuietDialog v-model:open="isQuietOpen" :environment-id="id" :is-quiet="isQuiet(data)" />
-            </div>
+    <PageFrame :title="title" :query="query" :crumbs="crumbs" :tabs="links" :tabs-label="t('environment.panes')">
+        <template v-if="isOwner" #actions>
+            <button type="button" class="btn" @click="isQuietOpen = true">
+                {{ environment && isQuiet(environment) ? t('quiet.change') : t('quiet.start') }}
+            </button>
+            <RouterLink
+                :to="{ name: 'settings-environment', params: { workspace: slug, environment: id } }"
+                class="btn"
+                >{{ t('environment.settings') }}</RouterLink
+            >
         </template>
-    </QueryState>
+        <template #below>
+            <p v-if="environment" class="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
+                <StatusMark :status="environment.status" class="font-semibold text-ink" />
+                <RouterLink
+                    v-if="openProblems(environment) > 0"
+                    :to="{ name: 'problems', params: { workspace: slug }, query: { environment: id } }"
+                    class="link text-ink"
+                    >{{ counted('count.problems', openProblems(environment)) }}</RouterLink
+                >
+                <span>{{ t('environment.lastEvent') }} <Moment :at="environment.lastEventAt" /></span>
+                <span v-if="environment.release">{{ t('environment.release', { version: environment.release }) }}</span>
+                <span v-if="isQuiet(environment) && environment.quietUntil" class="font-semibold text-ink">{{
+                    t('quiet.until', { time: format.moment(environment.quietUntil) })
+                }}</span>
+            </p>
+            <p v-else aria-hidden="true">&nbsp;</p>
+        </template>
+        <RouterView />
+        <QuietDialog
+            v-if="environment"
+            v-model:open="isQuietOpen"
+            :environment-id="id"
+            :is-quiet="isQuiet(environment)"
+        />
+    </PageFrame>
 </template>

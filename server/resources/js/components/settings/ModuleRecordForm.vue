@@ -1,16 +1,28 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { ModuleConfig, ModuleForm, Severity } from '@/api/types';
+import type { ModuleConfig, ModuleField, ModuleForm, Severity } from '@/api/types';
 import CheckField from '@/components/ui/CheckField.vue';
 import ChoiceField from '@/components/ui/ChoiceField.vue';
+import FormSection from '@/components/ui/FormSection.vue';
 import FormShell from '@/components/ui/FormShell.vue';
 import SelectField from '@/components/ui/SelectField.vue';
 import TextField from '@/components/ui/TextField.vue';
 import { fieldId, useForm, type Rules } from '@/composables/useForm';
 import { useText } from '@/i18n';
-import { configOf, draftOf, hasNewAddress, hasWrongAddress, isMissing, type ConfigDraft } from '@/lib/modules';
+import {
+    configOf,
+    draftOf,
+    hasNewAddress,
+    hasWrongAddress,
+    isMissing,
+    partOf,
+    withoutSecrets,
+    type ConfigDraft,
+    type FieldPart,
+} from '@/lib/modules';
 import { missing } from '@/lib/rules';
 import { humanize } from '@/lib/words';
+import KindChoice from './KindChoice.vue';
 import ModuleFields, { type SecretState } from './ModuleFields.vue';
 import ScopeField from './ScopeField.vue';
 
@@ -38,6 +50,9 @@ const props = withDefaults(
         save: (record: ModuleRecord) => Promise<void>;
         asks?: ('name' | 'recipients' | 'timing')[];
         services?: { id: number; name: string }[];
+        /** Whether a saved record may turn into another kind. */
+        changesKind?: boolean;
+        connectionText?: string;
     }>(),
     { asks: () => [], services: () => [] },
 );
@@ -64,6 +79,10 @@ function storedSecrets(config: ConfigDraft): SecretState {
     }
 
     return hasNewAddress(module.value, config, props.saved.config) ? 'expired' : 'kept';
+}
+
+function fieldsOf(part: FieldPart): ModuleField[] {
+    return module.value.fields.filter((field) => partOf(field) === part);
 }
 
 const INTERVALS = ['30', '60', '300', '900', '3600', '86400'];
@@ -106,8 +125,8 @@ const form = useForm<Values>({
         serviceId: String(props.saved?.serviceId ?? ''),
     },
     rules: rules(),
-    save: (values) =>
-        props.save({
+    save: async (values) => {
+        await props.save({
             type: type.value,
             name: values.name.trim(),
             config: configOf(module.value, values.config),
@@ -117,11 +136,11 @@ const form = useForm<Values>({
             isEscalation: values.isEscalation,
             intervalSeconds: Number(values.interval),
             serviceId: values.serviceId === '' ? null : Number(values.serviceId),
-        }),
+        });
+        form.reset({ ...values, config: withoutSecrets(module.value, values.config) });
+    },
 });
-const typeOptions = computed(() =>
-    props.modules.map((entry) => ({ value: entry.key, label: known(`module.name.${entry.key}`, humanize(entry.key)) })),
-);
+const choosesKind = computed(() => props.modules.length > 1 && (props.saved === null || props.changesKind));
 const intervalOptions = computed(() => {
     const values = INTERVALS.includes(form.values.interval) ? INTERVALS : [form.values.interval, ...INTERVALS];
 
@@ -135,31 +154,62 @@ watch(type, () => {
 </script>
 
 <template>
-    <FormShell :form="form" :action="action">
-        <SelectField
-            v-if="modules.length > 1"
-            :id="fieldId(form.id, 'type')"
-            v-model="type"
-            :label="typeLabel"
-            :options="typeOptions"
-            :error="form.errors.type"
-        />
-        <TextField
-            v-if="asks.includes('name')"
-            :id="fieldId(form.id, 'name')"
-            v-model="form.values.name"
-            :label="t('module.label')"
-            autocomplete="off"
-            :error="form.errors.name"
-        />
-        <ModuleFields
-            v-model="form.values.config"
-            :form-id="form.id"
-            :module="module"
-            :errors="form.errors"
-            :secrets="storedSecrets(form.values.config)"
-        />
-        <template v-if="asks.includes('recipients')">
+    <FormShell :form="form" :action="action" is-page>
+        <FormSection v-if="choosesKind" :title="typeLabel">
+            <KindChoice
+                :id="fieldId(form.id, 'type')"
+                v-model="type"
+                :legend="typeLabel"
+                :modules="modules"
+                :error="form.errors.type"
+            />
+        </FormSection>
+        <FormSection :title="t('module.part.connection')" :text="connectionText">
+            <TextField
+                v-if="asks.includes('name')"
+                :id="fieldId(form.id, 'name')"
+                v-model="form.values.name"
+                :label="t('module.label')"
+                autocomplete="off"
+                :error="form.errors.name"
+            />
+            <ModuleFields
+                v-model="form.values.config"
+                :form-id="form.id"
+                :kind="module.key"
+                :fields="fieldsOf('connection')"
+                :errors="form.errors"
+                :secrets="storedSecrets(form.values.config)"
+            />
+            <SelectField
+                v-if="asks.includes('timing') && services.length > 0"
+                :id="fieldId(form.id, 'serviceId')"
+                v-model="form.values.serviceId"
+                :label="t('check.service')"
+                optional
+                :options="[
+                    { value: '', label: t('check.noService') },
+                    ...services.map((service) => ({ value: String(service.id), label: service.name })),
+                ]"
+                :error="form.errors.serviceId"
+            />
+        </FormSection>
+        <FormSection
+            v-for="part in (['content', 'fixes'] as const).filter((entry) => fieldsOf(entry).length > 0)"
+            :key="part"
+            :title="t(`module.part.${part}`)"
+            :text="part === 'fixes' ? t('module.partText.fixes') : undefined"
+        >
+            <ModuleFields
+                v-model="form.values.config"
+                :form-id="form.id"
+                :kind="module.key"
+                :fields="fieldsOf(part)"
+                :errors="form.errors"
+                :secrets="storedSecrets(form.values.config)"
+            />
+        </FormSection>
+        <FormSection v-if="asks.includes('recipients')" :title="t('module.part.content')">
             <ChoiceField
                 :id="fieldId(form.id, 'minimumSeverity')"
                 v-model="form.values.minimumSeverity"
@@ -183,9 +233,10 @@ watch(type, () => {
                 :label="t('channel.escalation')"
                 :hint="t('channel.escalationHint')"
             />
-        </template>
-        <template v-if="asks.includes('timing')">
+        </FormSection>
+        <FormSection :title="t(asks.includes('timing') ? 'module.part.schedule' : 'module.part.state')">
             <SelectField
+                v-if="asks.includes('timing')"
                 :id="fieldId(form.id, 'intervalSeconds')"
                 v-model="form.values.interval"
                 :label="t('check.interval')"
@@ -193,20 +244,7 @@ watch(type, () => {
                 :options="intervalOptions"
                 :error="form.errors.intervalSeconds"
             />
-            <SelectField
-                v-if="services.length > 0"
-                :id="fieldId(form.id, 'serviceId')"
-                v-model="form.values.serviceId"
-                :label="t('check.service')"
-                optional
-                :options="[
-                    { value: '', label: t('check.noService') },
-                    ...services.map((service) => ({ value: String(service.id), label: service.name })),
-                ]"
-                :error="form.errors.serviceId"
-            />
-        </template>
-        <CheckField :id="fieldId(form.id, 'isEnabled')" v-model="form.values.isEnabled" :label="t(enabledLabel)" />
-        <template #secondary><slot name="secondary" /></template>
+            <CheckField :id="fieldId(form.id, 'isEnabled')" v-model="form.values.isEnabled" :label="t(enabledLabel)" />
+        </FormSection>
     </FormShell>
 </template>

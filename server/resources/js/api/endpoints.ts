@@ -1,7 +1,12 @@
 import { request, requestData, withQuery, type Query } from './client';
 import type {
+    AccountChange,
+    AccountSession,
+    AccountSource,
+    AuditEntry,
     Channel,
     Check,
+    DirectoryPerson,
     EnvironmentDetail,
     EventDetail,
     EventSummary,
@@ -14,6 +19,7 @@ import type {
     Locale,
     Member,
     MemberAccess,
+    MemberDetail,
     OwnNotifications,
     PersonalNotifications,
     MetricRange,
@@ -30,6 +36,11 @@ import type {
     ScheduledTask,
     Service,
     Session,
+    SystemSection,
+    SystemStatus,
+    SystemTest,
+    SystemValue,
+    SystemWorkspace,
     WorkspaceHealth,
     WorkspaceSettings,
 } from './types';
@@ -84,7 +95,38 @@ export const account = {
     confirmTwoFactor: (code: string) => request<unknown>('POST', '/user/confirmed-two-factor-authentication', { code }),
     recoveryCodes: () => request<string[]>('GET', '/user/two-factor-recovery-codes'),
     renewRecoveryCodes: () => request<unknown>('POST', '/user/two-factor-recovery-codes'),
+    sessions: async (signal?: AbortSignal) =>
+        (await request<Page<AccountSession>>('GET', '/api/v1/account/sessions', undefined, signal)).data,
+    endSession: (id: string) => request<undefined>('DELETE', `/api/v1/account/sessions/${id}`),
+    endOtherSessions: () => request<undefined>('DELETE', '/api/v1/account/sessions'),
 };
+
+const SYSTEM = '/api/v1/system';
+
+export const systemApi = {
+    section: (section: string, signal?: AbortSignal) =>
+        requestData<SystemSection>('GET', `${SYSTEM}/settings/${section}`, undefined, signal),
+    saveSection: (section: string, values: Record<string, SystemValue>) =>
+        requestData<SystemSection>('PUT', `${SYSTEM}/settings/${section}`, values),
+    resetSection: (section: string) => requestData<SystemSection>('DELETE', `${SYSTEM}/settings/${section}`),
+    testSection: (section: string, values: Record<string, SystemValue>, input: Record<string, string>) =>
+        requestData<SystemTest>('POST', `${SYSTEM}/settings/${section}/test`, { values, input }),
+    status: (signal?: AbortSignal) => requestData<SystemStatus>('GET', `${SYSTEM}/status`, undefined, signal),
+    workspaces: async (signal?: AbortSignal) =>
+        (await request<Page<SystemWorkspace>>('GET', `${SYSTEM}/workspaces`, undefined, signal)).data,
+    createWorkspace: (body: { name: string; locale: Locale; timezone: string }) =>
+        requestData<SystemWorkspace>('POST', `${SYSTEM}/workspaces`, body),
+    joinWorkspace: (id: number) => request<unknown>('POST', `${SYSTEM}/workspaces/${id}/join`),
+    audit: (cursor: string | null, signal?: AbortSignal) =>
+        request<Page<AuditEntry>>('GET', withQuery(`${SYSTEM}/audit`, { cursor }), undefined, signal),
+};
+
+export interface NewMember extends Partial<MemberAccess> {
+    name: string;
+    email: string;
+    source?: AccountSource;
+    username?: string;
+}
 
 export function workspaceApi(workspace: string) {
     const root = `/api/v1/workspaces/${encodeURIComponent(workspace)}`;
@@ -216,10 +258,35 @@ export function workspaceApi(workspace: string) {
 
         members: async (signal?: AbortSignal) =>
             (await request<Page<Member>>('GET', `${root}/members`, undefined, signal)).data,
-        createMember: (body: { name: string; email: string } & Partial<MemberAccess>) =>
-            requestData<InvitedMember>('POST', `${root}/members`, body),
+        createMember: (body: NewMember) => requestData<InvitedMember>('POST', `${root}/members`, body),
         updateMember: (id: number, body: Partial<MemberAccess> & { isBlocked?: boolean }) =>
             requestData<Member>('PATCH', `${root}/members/${id}`, body),
+        member: (id: number, signal?: AbortSignal) =>
+            requestData<MemberDetail>('GET', `${root}/members/${id}`, undefined, signal),
+        updateMemberAccount: (id: number, body: AccountChange) =>
+            requestData<MemberDetail & { resetUrl?: string | null }>('PATCH', `${root}/members/${id}/account`, body),
+        sendPasswordLink: (id: number) =>
+            requestData<{ isMailed: boolean; url: string | null }>(
+                'POST',
+                `${root}/members/${id}/account/password-link`,
+            ),
+        resetMemberTwoFactor: (id: number) => request<undefined>('DELETE', `${root}/members/${id}/account/two-factor`),
+        endMemberSession: (id: number, session: string | null) =>
+            request<undefined>(
+                'DELETE',
+                `${root}/members/${id}/account/sessions${session === null ? '' : `/${session}`}`,
+            ),
+        directoryPeople: async (search: string, signal?: AbortSignal) =>
+            (
+                await request<Page<DirectoryPerson>>(
+                    'GET',
+                    withQuery(`${root}/directory/people`, { search }),
+                    undefined,
+                    signal,
+                )
+            ).data,
+        audit: (member: number | null, cursor: string | null, signal?: AbortSignal) =>
+            request<Page<AuditEntry>>('GET', withQuery(`${root}/audit`, { member, cursor }), undefined, signal),
         ownNotifications: (signal?: AbortSignal) =>
             requestData<OwnNotifications>('GET', `${root}/notifications/mine`, undefined, signal),
         updateOwnNotifications: (body: PersonalNotifications) =>

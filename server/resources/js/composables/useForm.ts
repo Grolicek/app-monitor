@@ -1,6 +1,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ApiError } from '@/api/client';
+import { atVisiblePace } from '@/lib/pace';
 import { plainCopy } from '@/lib/plainCopy';
 import { setTitleErrors } from './usePageTitle';
 
@@ -26,9 +27,12 @@ export function useForm<V extends object>(options: FormOptions<V>) {
     const { t } = useI18n();
     const id = `form${nextFormId++}`;
     const values = reactive(plainCopy(options.values)) as V;
+    const saved = ref(JSON.stringify(values));
+    const isDirty = computed(() => JSON.stringify(values) !== saved.value);
     const errors = ref<Record<string, string>>({});
     const generalError = ref<string | null>(null);
     const isSaving = ref(false);
+    let wasReset = false;
     const summaryId = `${id}-summary`;
 
     const problems = computed(() =>
@@ -102,7 +106,13 @@ export function useForm<V extends object>(options: FormOptions<V>) {
         isSaving.value = true;
 
         try {
-            await options.save(values);
+            const sent = JSON.stringify(values);
+            wasReset = false;
+            await atVisiblePace(options.save(values));
+
+            if (!wasReset) {
+                saved.value = sent;
+            }
         } catch (error) {
             readServerProblem(error);
             await showProblems();
@@ -134,15 +144,33 @@ export function useForm<V extends object>(options: FormOptions<V>) {
     );
 
     function reset(next: V): void {
+        wasReset = true;
         Object.assign(values, plainCopy(next));
+        saved.value = JSON.stringify(values);
         errors.value = {};
         generalError.value = null;
     }
 
-    return reactive({ id, summaryId, values, errors, generalError, isSaving, problems, submit, reset });
+    function discard(): void {
+        reset(JSON.parse(saved.value) as V);
+    }
+
+    return reactive({
+        id,
+        summaryId,
+        values,
+        errors,
+        generalError,
+        isSaving,
+        problems,
+        isDirty,
+        submit,
+        reset,
+        discard,
+    });
 }
 
 export type FormState = Pick<
     ReturnType<typeof useForm<object>>,
-    'id' | 'summaryId' | 'errors' | 'generalError' | 'isSaving' | 'problems' | 'submit'
+    'id' | 'summaryId' | 'errors' | 'generalError' | 'isSaving' | 'problems' | 'isDirty' | 'submit' | 'discard'
 >;

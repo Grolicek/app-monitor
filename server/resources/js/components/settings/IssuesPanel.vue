@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
+import { computed } from 'vue';
+import DeleteSection from '@/components/ui/DeleteSection.vue';
 import QueryState from '@/components/ui/QueryState.vue';
+import ResultNote from '@/components/ui/ResultNote.vue';
+import { useJoinedQuery } from '@/composables/useJoinedQuery';
+import { useModules } from '@/composables/useModuleRecords';
 import { useNotice } from '@/composables/useNotice';
 import { usePolling } from '@/composables/usePolling';
 import { useRefresh } from '@/composables/useRefresh';
@@ -19,16 +22,11 @@ const connection = usePolling({
     load: (client, signal) => client.issueConnection(props.project, signal),
     every: false,
 });
-const modules = usePolling({ key: ['modules'], load: (client, signal) => client.modules(signal), every: false });
-const isRemoving = ref(false);
+const query = useJoinedQuery({ connection, modules: useModules() });
 const saved = computed(() => connection.data.value ?? null);
 
-async function save(record: ModuleRecord): Promise<void> {
-    await api.value.saveIssueConnection(props.project, {
-        type: record.type,
-        config: record.config,
-        isEnabled: record.isEnabled,
-    });
+async function save({ type, config, isEnabled }: ModuleRecord): Promise<void> {
+    await api.value.saveIssueConnection(props.project, { type, config, isEnabled });
     await refresh('issue-connection');
     succeed(t('issue.saved'));
 }
@@ -41,33 +39,31 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-    <QueryState :query="modules" :lines="2">
+    <QueryState :query="query" skeleton="form">
         <template #default="{ data }">
-            <div v-if="connection.isFetched.value">
-                <p v-if="saved?.lastError" class="mb-5 max-w-prose text-critical">
-                    {{ t('issue.lastError', { reason: saved.lastError }) }}
-                </p>
-                <p v-if="saved" class="mb-5 max-w-prose text-ink-2">{{ t('issue.moveText') }}</p>
+            <div class="space-y-6">
+                <ResultNote
+                    v-if="saved?.lastError"
+                    status="critical"
+                    :text="t('issue.lastError', { reason: saved.lastError })"
+                />
                 <ModuleRecordForm
-                    :key="saved?.type ?? 'new'"
-                    :modules="data.issueTrackers"
+                    :key="saved === null ? 'new' : 'saved'"
+                    :modules="data.modules.issueTrackers"
                     :saved="saved"
                     :action="t(saved ? 'common.save' : 'issue.connect')"
                     :type-label="t('issue.type')"
                     enabled-label="issue.enabled"
+                    changes-kind
+                    :connection-text="saved ? t('issue.moveText') : undefined"
                     :save="save"
-                >
-                    <template v-if="saved" #secondary
-                        ><button type="button" class="btn btn-quiet text-critical" @click="isRemoving = true">
-                            {{ t('issue.remove') }}
-                        </button></template
-                    >
-                </ModuleRecordForm>
-                <ConfirmDialog
-                    v-model:open="isRemoving"
-                    :title="t('issue.removeQuestion')"
+                />
+                <DeleteSection
+                    v-if="saved"
+                    :title="t('module.part.removal')"
                     :text="t('issue.removeText')"
                     :action="t('issue.remove')"
+                    :question="t('issue.removeQuestion')"
                     :run="remove"
                 />
             </div>

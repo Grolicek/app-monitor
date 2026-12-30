@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import AppDialog from '@/components/ui/AppDialog.vue';
 import CheckField from '@/components/ui/CheckField.vue';
+import KeyCaps from '@/components/ui/KeyCaps.vue';
 import { shortcutsOf, useShortcutSetting } from '@/composables/useHotkeys';
 import { useText } from '@/i18n';
 
@@ -28,14 +29,7 @@ const areas = computed(() =>
                     class="flex items-center justify-between gap-4 border-b border-line py-2"
                 >
                     <dt>{{ t(`shortcuts.${shortcut.text}`) }}</dt>
-                    <dd class="flex gap-1.5">
-                        <kbd
-                            v-for="key in shortcut.keys"
-                            :key="key"
-                            class="min-w-7 rounded-sm bg-sunken px-2 py-0.5 text-center font-sans text-sm font-semibold capitalize"
-                            >{{ key }}</kbd
-                        >
-                    </dd>
+                    <dd><KeyCaps :keys="shortcut.keys" /></dd>
                 </div>
             </dl>
         </section>

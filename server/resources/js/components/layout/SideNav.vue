@@ -4,11 +4,13 @@ import { computed, type Component } from 'vue';
 import { useRoute, type RouteLocationRaw } from 'vue-router';
 import type { EnvironmentSummary } from '@/api/types';
 import ActionMenu, { type MenuEntry } from '@/components/ui/ActionMenu.vue';
+import KeyCaps from '@/components/ui/KeyCaps.vue';
 import StatusMark from '@/components/ui/StatusMark.vue';
 import { useText } from '@/i18n';
-import { SETTINGS_SECTIONS } from '@/lib/navigation';
+import { areaOf } from '@/lib/navigation';
 import BrandMark from './BrandMark.vue';
 import LiveMark from './LiveMark.vue';
+import SectionList from './SectionList.vue';
 
 export interface Area {
     key: string;
@@ -33,7 +35,7 @@ const emit = defineEmits<{ search: [] }>();
 
 const { t, format, counted } = useText();
 const route = useRoute();
-const isInSettings = computed(() => String(route.name ?? '').startsWith('settings'));
+const isInSections = computed(() => areaOf(String(route.name ?? '')) !== null);
 const places = computed(() =>
     [...props.environments].sort(
         (left, right) =>
@@ -42,19 +44,9 @@ const places = computed(() =>
             left.environmentName.localeCompare(right.environmentName),
     ),
 );
-const sections = computed(() =>
-    SETTINGS_SECTIONS.map((section) => ({
-        key: section,
-        label: t(`settings.${section}`),
-        to: { name: `settings-${section}`, params: { workspace: props.workspaceSlug } },
-        isCurrent:
-            route.name === `settings-${section}` ||
-            (section === 'projects' && ['settings-project', 'settings-environment'].includes(String(route.name))),
-    })),
-);
 
 function isShownBelow(area: string): boolean {
-    return area === 'settings' || String(route.name ?? '').startsWith('environment');
+    return area === 'projects' && String(route.name ?? '').startsWith('environment');
 }
 
 function isOpenPlace(environment: EnvironmentSummary): boolean {
@@ -94,11 +86,12 @@ function isOpenPlace(environment: EnvironmentSummary): boolean {
         >
             <Search :size="16" aria-hidden="true" />
             <span class="flex-1 text-left">{{ t('nav.search') }}</span>
-            <kbd class="font-sans text-xs text-ink-3">Ctrl K</kbd>
+            <KeyCaps :keys="['Ctrl', 'K']" class="-mr-1" />
         </button>
 
         <div class="-mx-2.5 mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
-            <nav v-if="workspaceSlug" :aria-label="t('nav.main')">
+            <SectionList v-if="isInSections" />
+            <nav v-if="workspaceSlug && !isInSections" :aria-label="t('nav.main')">
                 <ul class="space-y-0.5">
                     <li v-for="area in areas" :key="area.key">
                         <RouterLink
@@ -116,20 +109,10 @@ function isOpenPlace(environment: EnvironmentSummary): boolean {
                                 <span class="sr-only">{{ counted('count.unresolved', urgent) }}</span>
                             </span>
                         </RouterLink>
-                        <ul v-if="area.key === 'settings' && isInSettings" class="mt-0.5 space-y-0.5">
-                            <li v-for="section in sections" :key="section.key">
-                                <RouterLink
-                                    :to="section.to"
-                                    class="side-link pl-9.5"
-                                    :aria-current="section.isCurrent ? 'page' : undefined"
-                                    >{{ section.label }}</RouterLink
-                                >
-                            </li>
-                        </ul>
                     </li>
                 </ul>
             </nav>
-            <nav v-if="places.length > 0 && !isInSettings" class="mt-6" :aria-labelledby="'side-places'">
+            <nav v-if="places.length > 0 && !isInSections" class="mt-6" :aria-labelledby="'side-places'">
                 <h2 id="side-places" class="px-2.5 pb-1.5 text-xs font-medium tracking-normal text-ink-3">
                     {{ t('nav.places') }}
                 </h2>

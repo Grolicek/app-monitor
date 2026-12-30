@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useText } from '@/i18n';
+import { failureText } from '@/lib/failure';
+import { atVisiblePace } from '@/lib/pace';
 import AppDialog from './AppDialog.vue';
 
 const props = defineProps<{ title: string; text: string; action: string; run: () => Promise<void> }>();
 const isOpen = defineModel<boolean>('open', { required: true });
 const { t } = useText();
 const isRunning = ref(false);
-const hasFailed = ref(false);
+const problem = ref('');
 
 async function confirm(): Promise<void> {
     if (isRunning.value) {
@@ -15,13 +17,13 @@ async function confirm(): Promise<void> {
     }
 
     isRunning.value = true;
-    hasFailed.value = false;
+    problem.value = '';
 
     try {
-        await props.run();
+        await atVisiblePace(props.run());
         isOpen.value = false;
-    } catch {
-        hasFailed.value = true;
+    } catch (error) {
+        problem.value = failureText(error, t('form.failed'));
     } finally {
         isRunning.value = false;
     }
@@ -30,7 +32,7 @@ async function confirm(): Promise<void> {
 
 <template>
     <AppDialog v-model:open="isOpen" :title="title" :description="text">
-        <p v-if="hasFailed" class="mb-4 font-medium text-critical" role="alert">{{ t('form.failed') }}</p>
+        <p v-if="problem" class="mb-4 font-medium text-critical" role="alert">{{ problem }}</p>
         <div class="form-actions">
             <button type="button" class="btn btn-danger" :aria-busy="isRunning" @click="confirm">{{ action }}</button>
             <button type="button" class="btn btn-quiet" @click="isOpen = false">{{ t('common.cancel') }}</button>

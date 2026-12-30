@@ -70,7 +70,7 @@ function eventsOf(hash: string) {
                     <button type="button" class="link" @click="set('group', null)">{{ t('groups.showAll') }}</button>
                 </p>
             </div>
-            <QueryState :query="metrics" :lines="4" class="card px-4 py-4 md:px-6 md:py-5">
+            <QueryState :query="metrics" skeleton="chart">
                 <template #default="{ data }">
                     <EmptyState
                         v-if="data.totals.count === 0"
@@ -79,6 +79,7 @@ function eventsOf(hash: string) {
                     />
                     <RecordingChart
                         v-else
+                        class="card px-4 py-4 md:px-6 md:py-5"
                         :series="data"
                         :range="range"
                         :handled-label="t(`groups.${words}.handled`)"
@@ -101,7 +102,7 @@ function eventsOf(hash: string) {
                     @update:model-value="set('sort', $event === 'count' ? null : $event)"
                 />
             </div>
-            <PagedState :list="groups" class="mt-4">
+            <PagedState is-part :list="groups" class="mt-4" skeleton="table" :columns="6">
                 <template #default="{ items }">
                     <div class="data-table-stack">
                         <table class="data-table">

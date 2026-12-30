@@ -71,7 +71,7 @@ function set(name: string, value: string | undefined): void {
                 {{ t('event.clearGroup') }}
             </button>
         </div>
-        <PagedState :list="events" class="mt-5">
+        <PagedState :list="events" class="mt-5" skeleton="table" :columns="5">
             <template #default="{ items }"><EventTable :events="items" :shows-type="type === ''" /></template>
             <template #empty><EmptyState :title="t('event.none')" :text="t('event.noneText')" /></template>
         </PagedState>

@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { Activity, ChevronsUpDown, CircleAlert, FolderTree, Search, Settings, UserRound, Users } from '@lucide/vue';
+import {
+    Activity,
+    ChevronsUpDown,
+    CircleAlert,
+    FolderTree,
+    Keyboard,
+    LogOut,
+    Search,
+    ServerCog,
+    Settings,
+    UserRound,
+    Users,
+} from '@lucide/vue';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { account, workspaceApi } from '@/api/endpoints';
@@ -13,7 +25,10 @@ import { useText } from '@/i18n';
 import { waitingCounts } from '@/lib/verdict';
 import BrandMark from './BrandMark.vue';
 import HealthNotice from './HealthNotice.vue';
+import LeaveDialog from './LeaveDialog.vue';
 import LiveMark from './LiveMark.vue';
+import OwnerOnly from './OwnerOnly.vue';
+import SectionMenu from './SectionMenu.vue';
 import SideNav, { type Area } from './SideNav.vue';
 import StaleBanner from './StaleBanner.vue';
 
@@ -65,11 +80,19 @@ const areas = computed<Area[]>(() => {
     ];
 
     if (workspace.value?.role === 'owner') {
-        entries.push({ key: 'users', icon: Users, isCurrent: name === 'users' });
+        entries.push({ key: 'users', icon: Users, isCurrent: name.startsWith('user') });
         entries.push({ key: 'settings', icon: Settings, isCurrent: name.startsWith('settings') });
     }
 
-    return entries.map((entry) => ({ ...entry, label: t(`nav.${entry.key}`), to: { name: entry.key, params } }));
+    if (user.value?.isAdministrator === true) {
+        entries.push({ key: 'system', icon: ServerCog, isCurrent: name.startsWith('system') });
+    }
+
+    return entries.map((entry) => ({
+        ...entry,
+        label: t(`nav.${entry.key}`),
+        to: entry.key === 'system' ? { name: 'system' } : { name: entry.key, params },
+    }));
 });
 
 const workspaceEntries = computed<MenuEntry[]>(() =>
@@ -82,14 +105,25 @@ const workspaceEntries = computed<MenuEntry[]>(() =>
     })),
 );
 const accountEntries = computed<MenuEntry[]>(() => [
+    ...(user.value?.isAdministrator === true
+        ? [
+              {
+                  key: 'system',
+                  label: t('nav.system'),
+                  icon: ServerCog,
+                  select: () => void router.push({ name: 'system' }),
+              },
+          ]
+        : []),
     {
         key: 'account',
         label: t('nav.account'),
         note: user.value?.email,
+        icon: UserRound,
         select: () => void router.push({ name: 'account' }),
     },
-    { key: 'shortcuts', label: t('nav.shortcuts'), select: openHelp },
-    { key: 'logout', label: t('nav.signOut'), select: () => void signOut() },
+    { key: 'shortcuts', label: t('nav.shortcuts'), icon: Keyboard, select: openHelp },
+    { key: 'logout', label: t('nav.signOut'), icon: LogOut, select: () => void signOut() },
 ]);
 
 function openHelp(): void {
@@ -191,7 +225,10 @@ startLive();
             </header>
             <StaleBanner />
             <HealthNotice />
-            <main id="content" ref="main" tabindex="-1" class="flex-1 outline-none"><RouterView /></main>
+            <SectionMenu />
+            <main id="content" ref="main" tabindex="-1" class="flex-1 outline-none">
+                <OwnerOnly v-if="route.meta.ownerOnly === true && workspace?.role !== 'owner'" /><RouterView v-else />
+            </main>
         </div>
         <nav
             v-if="workspace"
@@ -199,7 +236,11 @@ startLive();
             class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-sheet md:hidden"
         >
             <ul class="flex">
-                <li v-for="area in areas" :key="area.key" class="min-w-0 flex-1">
+                <li
+                    v-for="area in areas.filter((entry) => entry.key !== 'system')"
+                    :key="area.key"
+                    class="min-w-0 flex-1"
+                >
                     <RouterLink
                         :to="area.to"
                         class="flex h-15 flex-col items-center justify-center gap-1 text-xs no-underline"
@@ -223,5 +264,6 @@ startLive();
         </nav>
     </div>
     <CommandPalette v-if="hasPaletteOpened" v-model:open="isPaletteOpen" @help="openHelp" />
+    <LeaveDialog />
     <ShortcutHelp v-if="hasHelpOpened" v-model:open="isHelpOpen" />
 </template>

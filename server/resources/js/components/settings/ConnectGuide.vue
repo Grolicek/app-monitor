@@ -2,24 +2,21 @@
 import { computed } from 'vue';
 import CopyValue from '@/components/ui/CopyValue.vue';
 import { useText } from '@/i18n';
+import FreshToken from './FreshToken.vue';
 
-const props = defineProps<{ token: string; platform?: string }>();
-const emit = defineEmits<{ done: [] }>();
+const props = defineProps<{ name: string; token: string; platform?: string }>();
 const { t } = useText();
 const variables = computed(() => `MONITOR_SERVER=${window.location.origin}\nMONITOR_TOKEN=${props.token}`);
 </script>
 
 <template>
-    <div class="space-y-6">
-        <p class="rounded-md bg-accent-wash px-4 py-3 font-semibold">{{ t('connect.once') }}</p>
-        <CopyValue :label="t('connect.token')" :value="token" />
-        <div>
+    <FreshToken :title="t('connect.title', { name })" :label="t('connect.token')" :token="token">
+        <div class="max-w-2xl">
             <CopyValue :label="t('connect.variables')" :value="variables" />
             <p class="mt-2 max-w-prose text-sm text-ink-2">
-                {{ t(platform === 'laravel' ? 'connect.laravel' : 'connect.other') }}
+                {{ t(platform === 'laravel' ? 'connect.laravel' : 'connect.other') }} {{ t('connect.next') }}
             </p>
         </div>
-        <p class="max-w-prose">{{ t('connect.next') }}</p>
-        <button type="button" class="btn btn-primary" @click="emit('done')">{{ t('connect.done') }}</button>
-    </div>
+        <slot />
+    </FreshToken>
 </template>

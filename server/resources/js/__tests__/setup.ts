@@ -17,6 +17,8 @@ const NAMES = [
     'home',
     'account',
     'overview',
+    'users',
+    'user-new',
 ];
 
 export async function mountAt(
@@ -29,6 +31,7 @@ export async function mountAt(
         routes: [
             { path: '/:workspace/here', name: 'here', component: Blank },
             { path: '/:workspace/invitation/:invitation', name: 'invitation', component: Blank },
+            { path: '/:workspace/users/:member(\\d+)/:section?', name: 'user', component: Blank },
             ...NAMES.map((name) => ({ path: `/:workspace/${name}/:id?`, name, component: Blank })),
         ],
     });

@@ -10,11 +10,14 @@ import OccurrenceList from '@/components/problems/OccurrenceList.vue';
 import MuteDialog from '@/components/problems/MuteDialog.vue';
 import ProblemRow from '@/components/problems/ProblemRow.vue';
 import TraceView from '@/components/problems/TraceView.vue';
+import ActionButton from '@/components/ui/ActionButton.vue';
 import ActionMenu, { type MenuEntry } from '@/components/ui/ActionMenu.vue';
 import FactList from '@/components/ui/FactList.vue';
 import Moment from '@/components/ui/Moment.vue';
 import PagedState from '@/components/ui/PagedState.vue';
+import PageBody from '@/components/ui/PageBody.vue';
 import QueryState from '@/components/ui/QueryState.vue';
+import SkeletonBlock from '@/components/ui/SkeletonBlock.vue';
 import StatusMark from '@/components/ui/StatusMark.vue';
 import { useHotkeys, type Hotkey } from '@/composables/useHotkeys';
 import { usePagedList } from '@/composables/usePagedList';
@@ -31,7 +34,7 @@ const route = useRoute();
 const router = useRouter();
 const { slug } = useWorkspace();
 const { user } = useSession();
-const { act, assign, isRunning } = useProblemActions();
+const { act, assign } = useProblemActions();
 const id = computed(() => Number(route.params.problem));
 const query = usePolling({
     key: () => ['problem', id.value],
@@ -153,17 +156,23 @@ function goBack(): void {
 </script>
 
 <template>
-    <QueryState :query="query" :lines="8" is-page>
-        <template #default="{ data }">
-            <div class="page pt-4 md:pt-5">
-                <a
-                    :href="`/${slug}/problems`"
-                    class="inline-flex min-h-8 items-center gap-2 text-ink-2 no-underline hover:text-ink hover:underline"
-                    @click.prevent="goBack"
-                >
-                    <ArrowLeft :size="16" aria-hidden="true" />{{ t('nav.problems') }}
-                </a>
-                <header class="verdict mt-2 px-4 py-5 md:px-6 md:py-6" :data-tone="tone">
+    <PageBody>
+        <a
+            :href="`/${slug}/problems`"
+            class="inline-flex min-h-8 items-center gap-2 text-ink-2 no-underline hover:text-ink hover:underline"
+            @click.prevent="goBack"
+        >
+            <ArrowLeft :size="16" aria-hidden="true" />{{ t('nav.problems') }}
+        </a>
+        <QueryState :query="query" class="mt-2">
+            <template #loading>
+                <div class="space-y-9">
+                    <SkeletonBlock shape="summary" />
+                    <SkeletonBlock shape="chart" />
+                </div>
+            </template>
+            <template #default="{ data }">
+                <header class="verdict px-4 py-5 md:px-6 md:py-6" :data-tone="tone">
                     <p class="flex flex-wrap items-center gap-x-4 gap-y-1">
                         <StatusMark
                             :status="markOf(data)"
@@ -188,42 +197,31 @@ function goBack(): void {
                     </p>
                     <div v-if="data.can.act || data.issue" class="mt-5 flex flex-wrap gap-2">
                         <template v-if="data.can.act">
-                            <button
+                            <ActionButton
                                 v-if="data.state === 'open'"
-                                type="button"
                                 class="btn btn-primary"
-                                :aria-busy="isRunning"
-                                @click="act(data.id, 'acknowledge')"
+                                :run="() => act(data.id, 'acknowledge')"
                             >
                                 {{ t('problem.acknowledge') }}
-                            </button>
-                            <button
+                            </ActionButton>
+                            <ActionButton
                                 v-if="data.state === 'resolved'"
-                                type="button"
                                 class="btn btn-primary"
-                                :aria-busy="isRunning"
-                                @click="act(data.id, 'reopen')"
+                                :run="() => act(data.id, 'reopen')"
                             >
                                 {{ t('problem.reopen') }}
-                            </button>
-                            <button
+                            </ActionButton>
+                            <ActionButton
                                 v-else
-                                type="button"
                                 class="btn"
                                 :class="data.state === 'open' ? undefined : 'btn-primary'"
-                                :aria-busy="isRunning"
-                                @click="act(data.id, 'resolve')"
+                                :run="() => act(data.id, 'resolve')"
                             >
                                 {{ t('problem.resolve') }}
-                            </button>
-                            <button
-                                v-if="data.state === 'muted'"
-                                type="button"
-                                class="btn"
-                                @click="act(data.id, 'unmute')"
-                            >
+                            </ActionButton>
+                            <ActionButton v-if="data.state === 'muted'" class="btn" :run="() => act(data.id, 'unmute')">
                                 {{ t('problem.unmute') }}
-                            </button>
+                            </ActionButton>
                             <button
                                 v-else-if="data.state !== 'resolved'"
                                 type="button"
@@ -239,84 +237,80 @@ function goBack(): void {
                         <a v-if="data.issue" :href="data.issue.url" class="btn" target="_blank" rel="noreferrer">{{
                             t('problem.openIssue', { id: data.issue.externalId })
                         }}</a>
-                        <button
-                            v-else-if="data.can.createIssue"
-                            type="button"
-                            class="btn"
-                            @click="act(data.id, 'issue')"
-                        >
+                        <ActionButton v-else-if="data.can.createIssue" class="btn" :run="() => act(data.id, 'issue')">
                             {{ t('problem.createIssue') }}
-                        </button>
-                        <button v-if="data.can.proposeFix" type="button" class="btn" @click="act(data.id, 'fix')">
+                        </ActionButton>
+                        <ActionButton v-if="data.can.proposeFix" class="btn" :run="() => act(data.id, 'fix')">
                             {{ t('problem.proposeFix') }}
-                        </button>
+                        </ActionButton>
                     </div>
                 </header>
-            </div>
-            <div class="page grid gap-x-8 gap-y-9 pt-8 pb-14 lg:grid-cols-[minmax(0,1fr)_19rem]">
-                <div class="min-w-0 space-y-9">
-                    <RouterLink
-                        v-if="data.parent"
-                        :to="{ name: 'problem', params: { workspace: slug, problem: data.parent.id } }"
-                        class="link"
-                        >{{ t('problem.causedBy', { title: data.parent.title }) }}</RouterLink
-                    >
-                    <section v-if="data.context.message" aria-labelledby="message">
-                        <h2 id="message" class="text-xl font-semibold">{{ t('problem.message') }}</h2>
-                        <p
-                            class="card mt-3 px-4 py-3.5 font-mono text-sm leading-6 break-words whitespace-pre-wrap md:px-5"
+                <div class="grid gap-x-8 gap-y-9 pt-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
+                    <div class="min-w-0 space-y-9">
+                        <RouterLink
+                            v-if="data.parent"
+                            :to="{ name: 'problem', params: { workspace: slug, problem: data.parent.id } }"
+                            class="link"
+                            >{{ t('problem.causedBy', { title: data.parent.title }) }}</RouterLink
                         >
-                            <span v-if="data.context.exceptionClass" class="block text-ink-2">{{
-                                data.context.exceptionClass
-                            }}</span>{{ data.context.message }}
-                        </p>
-                    </section>
-                    <section v-if="data.histogram.some((slot) => slot.count > 0)" aria-labelledby="histogram">
-                        <h2 id="histogram" class="mb-3 text-xl font-semibold">{{ t('problem.histogram') }}</h2>
-                        <OccurrenceChart
-                            class="card px-4 py-4 md:px-5"
-                            :histogram="data.histogram"
-                            :severity="data.severity"
-                        />
-                    </section>
-                    <TraceView
-                        v-if="data.context.trace && data.context.trace.length > 0"
-                        :trace="data.context.trace"
-                        :heading="data.title"
-                    />
-                    <section v-if="data.children.length > 0" aria-labelledby="children">
-                        <h2 id="children" class="text-xl font-semibold">{{ t('problem.children') }}</h2>
-                        <p class="mb-3 max-w-prose text-ink-2">{{ t('problem.childrenText') }}</p>
-                        <ul class="card overflow-clip">
-                            <ProblemRow v-for="child in data.children" :key="child.id" :problem="child" />
-                        </ul>
-                    </section>
-                    <section aria-labelledby="history">
-                        <h2 id="history" class="mb-3 text-xl font-semibold">{{ t('problem.history') }}</h2>
-                        <ActivityList :activities="data.activities" />
-                        <CommentForm v-if="data.can.act" class="mt-6" :problem-id="data.id" />
-                    </section>
-                    <section aria-labelledby="events">
-                        <h2 id="events" class="mb-3 text-xl font-semibold">{{ t('problem.events') }}</h2>
-                        <PagedState
-                            :list="events"
-                            :lines="3"
-                            :hides-more="!showsAllEvents && (events.items.value?.length ?? 0) > 8"
-                        >
-                            <template #default="{ items }"
-                                ><OccurrenceList v-model:shows-all="showsAllEvents" :events="items"
-                            /></template>
-                            <template #empty
-                                ><p class="card px-5 py-4 text-ink-2">
-                                    {{ t('problem.noEvents') }}
-                                </p></template
+                        <section v-if="data.context.message" aria-labelledby="message">
+                            <h2 id="message" class="text-xl font-semibold">{{ t('problem.message') }}</h2>
+                            <p
+                                class="card mt-3 px-4 py-3.5 font-mono text-sm leading-6 break-words whitespace-pre-wrap md:px-5"
                             >
-                        </PagedState>
-                    </section>
+                                <span v-if="data.context.exceptionClass" class="block text-ink-2">{{
+                                    data.context.exceptionClass
+                                }}</span>{{ data.context.message }}
+                            </p>
+                        </section>
+                        <section v-if="data.histogram.some((slot) => slot.count > 0)" aria-labelledby="histogram">
+                            <h2 id="histogram" class="mb-3 text-xl font-semibold">{{ t('problem.histogram') }}</h2>
+                            <OccurrenceChart
+                                class="card px-4 py-4 md:px-5"
+                                :histogram="data.histogram"
+                                :severity="data.severity"
+                            />
+                        </section>
+                        <TraceView
+                            v-if="data.context.trace && data.context.trace.length > 0"
+                            :trace="data.context.trace"
+                            :heading="data.title"
+                        />
+                        <section v-if="data.children.length > 0" aria-labelledby="children">
+                            <h2 id="children" class="text-xl font-semibold">{{ t('problem.children') }}</h2>
+                            <p class="mb-3 max-w-prose text-ink-2">{{ t('problem.childrenText') }}</p>
+                            <ul class="card overflow-clip">
+                                <ProblemRow v-for="child in data.children" :key="child.id" :problem="child" />
+                            </ul>
+                        </section>
+                        <section aria-labelledby="history">
+                            <h2 id="history" class="mb-3 text-xl font-semibold">{{ t('problem.history') }}</h2>
+                            <ActivityList :activities="data.activities" />
+                            <CommentForm v-if="data.can.act" class="mt-6" :problem-id="data.id" />
+                        </section>
+                        <section aria-labelledby="events">
+                            <h2 id="events" class="mb-3 text-xl font-semibold">{{ t('problem.events') }}</h2>
+                            <PagedState
+                                is-part
+                                :list="events"
+                                :count="3"
+                                :hides-more="!showsAllEvents && (events.items.value?.length ?? 0) > 8"
+                            >
+                                <template #default="{ items }"
+                                    ><OccurrenceList v-model:shows-all="showsAllEvents" :events="items"
+                                /></template>
+                                <template #empty
+                                    ><p class="card px-5 py-4 text-ink-2">
+                                        {{ t('problem.noEvents') }}
+                                    </p></template
+                                >
+                            </PagedState>
+                        </section>
+                    </div>
+                    <aside :aria-label="t('fact.title')"><FactList :facts="facts(data)" /></aside>
                 </div>
-                <aside :aria-label="t('fact.title')"><FactList :facts="facts(data)" /></aside>
-            </div>
-            <MuteDialog v-model:open="isMuteOpen" :problem-id="data.id" :title="data.title" />
-        </template>
-    </QueryState>
+                <MuteDialog v-model:open="isMuteOpen" :problem-id="data.id" :title="data.title" />
+            </template>
+        </QueryState>
+    </PageBody>
 </template>

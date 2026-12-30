@@ -2,9 +2,8 @@
 import type { Project } from '@/api/types';
 import StripSheet, { type StripGroup } from '@/components/charts/StripSheet.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
-import PageHead from '@/components/ui/PageHead.vue';
+import PageFrame from '@/components/ui/PageFrame.vue';
 import QueryState from '@/components/ui/QueryState.vue';
-import { setPageTitle } from '@/composables/usePageTitle';
 import { POLL, usePolling } from '@/composables/usePolling';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
@@ -30,22 +29,25 @@ function groupsOf(list: Project[]): StripGroup[] {
             environments: project.environments,
         }));
 }
-
-setPageTitle(() => t('nav.projects'));
 </script>
 
 <template>
-    <div class="page pt-6 pb-14 md:pt-8">
-        <PageHead :title="t('nav.projects')">
-            <template v-if="isOwner" #actions>
-                <RouterLink :to="{ name: 'settings-projects', params: { workspace: slug } }" class="btn">{{
-                    t('projects.manage')
-                }}</RouterLink>
-            </template>
-        </PageHead>
-        <QueryState :query="projects" class="mt-6">
+    <PageFrame :title="t('nav.projects')">
+        <template v-if="isOwner" #actions>
+            <RouterLink :to="{ name: 'settings-projects', params: { workspace: slug } }" class="btn">{{
+                t('projects.manage')
+            }}</RouterLink>
+        </template>
+        <QueryState :query="projects" skeleton="chart">
             <template #default="{ data }">
-                <EmptyState v-if="data.length === 0" :title="t('projects.none')" :text="t('projects.noneText')" />
+                <EmptyState v-if="data.length === 0" :title="t('projects.none')" :text="t('projects.noneText')">
+                    <RouterLink
+                        v-if="isOwner"
+                        :to="{ name: 'settings-projects', params: { workspace: slug } }"
+                        class="btn btn-primary"
+                        >{{ t('projects.manage') }}</RouterLink
+                    >
+                </EmptyState>
                 <template v-else>
                     <StripSheet v-if="groupsOf(data).length > 0" :groups="groupsOf(data)" :shows-project="false" />
                     <ul v-if="emptyOf(data).length > 0" class="card-list mt-6">
@@ -63,5 +65,5 @@ setPageTitle(() => t('nav.projects'));
                 </template>
             </template>
         </QueryState>
-    </div>
+    </PageFrame>
 </template>

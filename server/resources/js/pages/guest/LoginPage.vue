@@ -18,6 +18,7 @@ const { t, known } = useText();
 const route = useRoute();
 const router = useRouter();
 const { session, productName } = useSession();
+const usesUsername = computed(() => session.value?.signIn.usesUsername === true);
 const step = ref<'password' | 'code' | 'recovery'>('password');
 const oidcError = computed(() =>
     typeof route.query.error === 'string'
@@ -39,7 +40,8 @@ async function enter(): Promise<void> {
 const passwordForm = useForm({
     values: { email: '', password: '', remember: false },
     rules: {
-        email: (values) => missing(values.email, t('login.missingEmail')),
+        email: (values) =>
+            missing(values.email, t(usesUsername.value ? 'login.missingEmailOrUsername' : 'login.missingEmail')),
         password: (values) => missing(values.password, t('login.missingPassword')),
     },
     showsInTitle: true,
@@ -99,8 +101,13 @@ setPageTitle(() => title.value);
                 <TextField
                     :id="fieldId(passwordForm.id, 'email')"
                     v-model="passwordForm.values.email"
-                    :label="t('field.email')"
-                    type="email"
+                    :label="t(usesUsername ? 'login.emailOrUsername' : 'field.email')"
+                    :hint="
+                        session?.signIn.directory.enabled && session.signIn.directory.label
+                            ? t('login.directory', { name: session.signIn.directory.label })
+                            : undefined
+                    "
+                    :type="usesUsername ? 'text' : 'email'"
                     autocomplete="username"
                     autocapitalize="none"
                     spellcheck="false"

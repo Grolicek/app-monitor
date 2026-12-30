@@ -101,13 +101,9 @@ watch(
 </script>
 
 <template>
-    <FormShell :form="form" :action="t('limits.action')" :reveal="reveal">
-        <TabsRoot
-            v-model="topic"
-            orientation="vertical"
-            class="grid gap-x-8 gap-y-5 lg:grid-cols-[13rem_minmax(0,1fr)]"
-        >
-            <TabsList :aria-label="t('limits.topics')" class="flex flex-wrap gap-1 self-start lg:flex-col">
+    <FormShell :form="form" :action="t('limits.action')" is-page :reveal="reveal">
+        <TabsRoot v-model="topic" orientation="vertical" class="limits-tabs">
+            <TabsList :aria-label="t('limits.topics')" class="limits-topics">
                 <TabsTrigger v-for="group in groups" :key="group.key" :value="group.key" class="topic">
                     <component
                         :is="ICONS[group.key] ?? SlidersHorizontal"
@@ -134,7 +130,7 @@ watch(
                 :value="group.key"
                 force-mount
                 :tabindex="-1"
-                class="min-w-0 rounded-lg border border-line outline-none"
+                class="min-w-0 outline-none"
             >
                 <LimitRow
                     v-for="rule in group.rules"
