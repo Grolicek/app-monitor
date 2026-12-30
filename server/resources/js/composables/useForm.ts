@@ -1,6 +1,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ApiError } from '@/api/client';
+import { plainCopy } from '@/lib/plainCopy';
 import { setTitleErrors } from './usePageTitle';
 
 export type Rule<V> = (values: V) => string | null;
@@ -24,7 +25,7 @@ export function fieldId(formId: string, name: string): string {
 export function useForm<V extends object>(options: FormOptions<V>) {
     const { t } = useI18n();
     const id = `form${nextFormId++}`;
-    const values = reactive(structuredClone(options.values)) as V;
+    const values = reactive(plainCopy(options.values)) as V;
     const errors = ref<Record<string, string>>({});
     const generalError = ref<string | null>(null);
     const isSaving = ref(false);
@@ -133,7 +134,7 @@ export function useForm<V extends object>(options: FormOptions<V>) {
     );
 
     function reset(next: V): void {
-        Object.assign(values, structuredClone(next));
+        Object.assign(values, plainCopy(next));
         errors.value = {};
         generalError.value = null;
     }
