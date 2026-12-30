@@ -3,12 +3,14 @@ import { computed } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import type { EnvironmentSummary, Place, ProblemSummary, ReleaseMark } from '@/api/types';
 import Moment from '@/components/ui/Moment.vue';
+import StatusGlyph from '@/components/ui/StatusGlyph.vue';
 import StatusMark from '@/components/ui/StatusMark.vue';
 import { useNow } from '@/composables/useNow';
 import { useSlotCursor } from '@/composables/useSlotCursor';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
 import { HOURS_ON_STRIP, hourTicks, nightBands, round, slotStart, stripStart } from '@/lib/strip';
+import ReleaseFlag from './ReleaseFlag.vue';
 import StripTrace from './StripTrace.vue';
 
 export interface StripGroup {
@@ -84,7 +86,7 @@ function summaryOf(environment: EnvironmentSummary): string {
     });
 }
 
-function openingsOf(environment: EnvironmentSummary) {
+function problemsOf(environment: EnvironmentSummary) {
     return props.problems.filter((problem) => problem.place.environmentId === environment.environmentId);
 }
 
@@ -183,7 +185,8 @@ function linkTo(environment: EnvironmentSummary) {
                         :bands="bands"
                         :cursor="cursor"
                         :releases="releasesOf(environment)"
-                        :openings="openingsOf(environment)"
+                        :problems="problemsOf(environment)"
+                        :has-marks="problems.length + releases.length > 0"
                         :summary="summaryOf(environment)"
                     />
                 </div>
@@ -241,11 +244,12 @@ function linkTo(environment: EnvironmentSummary) {
                 {{ t('strip.legendFailures') }}
             </span>
             <span v-if="releases.length > 0" class="inline-flex items-center gap-2">
-                <svg width="8" height="12" class="text-ink-2" aria-hidden="true">
-                    <path d="M.5 0v12" stroke="currentColor" />
-                    <path d="M0 0l7 3.5L0 7z" fill="currentColor" />
-                </svg>
+                <ReleaseFlag />
                 {{ t('strip.legendRelease') }}
+            </span>
+            <span v-if="problems.length > 0" class="inline-flex items-center gap-2">
+                <StatusGlyph status="critical" :size="13" />
+                {{ t('strip.legendProblem') }}
             </span>
             <span class="inline-flex items-center gap-2"
                 ><span class="size-2.5 rounded-[2px] bg-line" aria-hidden="true" />{{ t('strip.legendNight') }}</span

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ReleaseMark, Severity } from '@/api/types';
-import StatusGlyph from '@/components/ui/StatusGlyph.vue';
-import { closeToBaseline, positionOf, round, curvePath, type NightBand } from '@/lib/strip';
+import type { ProblemSummary, ReleaseMark } from '@/api/types';
+import { closeToBaseline, round, curvePath, type NightBand } from '@/lib/strip';
+import StripMarks from './StripMarks.vue';
 
 const props = defineProps<{
     activity: number[];
@@ -11,7 +11,9 @@ const props = defineProps<{
     bands: NightBand[];
     cursor: number | null;
     releases: ReleaseMark[];
-    openings: { id: number; severity: Severity; openedAt: string }[];
+    problems: ProblemSummary[];
+    /** Keeps a lane free above the curve, in every row alike. */
+    hasMarks: boolean;
     summary: string;
 }>();
 
@@ -60,25 +62,11 @@ const failureColumns = computed(() => {
         ];
     });
 });
-const releaseMarks = computed(() =>
-    props.releases.flatMap((release) => {
-        const position = positionOf(props.start, release.deployedAt);
-
-        return position === null ? [] : [{ ...release, position }];
-    }),
-);
-const openingMarks = computed(() =>
-    props.openings.flatMap((opening) => {
-        const position = positionOf(props.start, opening.openedAt);
-
-        return position === null ? [] : [{ ...opening, position }];
-    }),
-);
 const percent = (share: number): string => `${round(share * 100)}%`;
 </script>
 
 <template>
-    <div class="relative min-h-16 w-full">
+    <div class="relative w-full" :class="hasMarks ? 'min-h-20' : 'min-h-16'">
         <span
             v-for="band in bands"
             :key="band.from"
@@ -90,19 +78,9 @@ const percent = (share: number): string => `${round(share * 100)}%`;
             class="absolute inset-y-0 bg-sunken"
             :style="{ left: percent(cursor / activity.length), width: percent(1 / activity.length) }"
         />
-        <span
-            v-for="release in releaseMarks"
-            :key="`${release.version}-${release.deployedAt}`"
-            class="absolute inset-y-0 w-px bg-ink-3"
-            :style="{ left: percent(release.position) }"
-            :title="release.version"
-        >
-            <svg class="absolute top-0 left-0 text-ink-2" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-                <path d="M0 0l7 3.5L0 7z" fill="currentColor" />
-            </svg>
-        </span>
         <svg
-            class="pen absolute inset-x-0 top-1/2 -mt-8 h-16 w-full"
+            class="pen absolute inset-x-0 h-16 w-full"
+            :class="hasMarks ? 'bottom-0' : 'top-1/2 -mt-8'"
             :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
             preserveAspectRatio="none"
             role="img"
@@ -132,13 +110,6 @@ const percent = (share: number): string => `${round(share * 100)}%`;
                 :height="column.height"
             />
         </svg>
-        <span
-            v-for="opening in openingMarks"
-            :key="opening.id"
-            class="absolute top-1 -ml-[7px] rounded-full ring-2 ring-sheet"
-            :style="{ left: percent(opening.position) }"
-        >
-            <StatusGlyph :status="opening.severity" :size="14" />
-        </span>
+        <StripMarks v-if="hasMarks" :start="start" :problems="problems" :releases="releases" />
     </div>
 </template>

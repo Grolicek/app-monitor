@@ -316,6 +316,10 @@ export default {
         legendActivity: 'Requests and jobs, each row on its own scale',
         legendFailures: 'Failures, red from 1% of the hour',
         legendRelease: 'Release',
+        legendProblem: 'Start of a problem, a number counts several',
+        problems: '{n} problem | {n} problems',
+        releases: '{n} release | {n} releases',
+        release: 'Release {version}',
         legendNight: 'Night, 22:00 to 6:00',
     },
     problems: {

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import type { MetricPoint, MetricRange, MetricSeries } from '@/api/types';
 import { useSlotCursor } from '@/composables/useSlotCursor';
+import { useWidth } from '@/composables/useWidth';
 import { useText } from '@/i18n';
+import { groupMarks } from '@/lib/marks';
 import { linePath, timeTicks } from '@/lib/series';
 import { closeToBaseline, niceMaximum, round, curvePath } from '@/lib/strip';
 
@@ -20,24 +22,13 @@ const LATENCY_BOTTOM = LATENCY_TOP + LATENCY_HEIGHT;
 const HEIGHT = LATENCY_BOTTOM + 26;
 const TABLE_ROWS = 200;
 const LABEL_ROOM = 64;
+const FLAG_ROOM = 10;
 
 const { t, format, counted } = useText();
 const root = ref<HTMLElement>();
-const width = ref(800);
+const available = useWidth(root, 800);
+const width = computed(() => Math.max(240, available.value));
 const isTable = ref(false);
-let observer: ResizeObserver | undefined;
-
-onMounted(() => {
-    observer = new ResizeObserver(([entry]) => {
-        width.value = Math.max(240, Math.floor(entry?.contentRect.width ?? 800));
-    });
-
-    if (root.value !== undefined) {
-        observer.observe(root.value);
-    }
-});
-onBeforeUnmount(() => observer?.disconnect());
-
 const points = computed(() => props.series.points);
 const plotWidth = computed(() => width.value - GUTTER);
 const { index: cursor, move, clear, step, start: startReading } = useSlotCursor(() => points.value.length);
@@ -118,24 +109,28 @@ const releases = computed(() => {
         return [];
     }
 
+    const marks = (props.series.releases ?? []).flatMap((release) => {
+        const position = (new Date(release.deployedAt).getTime() - span.from) / (span.to - span.from);
+
+        return position < 0 || position > 1 ? [] : [{ ...release, position }];
+    });
     let lastLabelEnd = -Infinity;
 
-    return (props.series.releases ?? [])
-        .filter((release) => {
-            const moment = new Date(release.deployedAt).getTime();
+    return groupMarks(marks, plotWidth.value, () => FLAG_ROOM).map((group) => {
+        const x = round((group.marks[0]?.position ?? 0) * plotWidth.value);
+        const isLabelled = x > lastLabelEnd && x < plotWidth.value - 60;
 
-            return moment >= span.from && moment <= span.to;
-        })
-        .map((release) => {
-            const x = xOf(new Date(release.deployedAt).getTime());
-            const isLabelled = x > lastLabelEnd && x < plotWidth.value - 60;
+        if (isLabelled) {
+            lastLabelEnd = x + 90;
+        }
 
-            if (isLabelled) {
-                lastLabelEnd = x + 90;
-            }
-
-            return { ...release, x, isLabelled };
-        });
+        return {
+            x,
+            isLabelled,
+            name: group.marks.map((release) => release.version).join(', '),
+            label: group.marks.length === 1 ? group.marks[0]?.version : counted('strip.releases', group.marks.length),
+        };
+    });
 });
 
 function xOf(time: number): number {
@@ -323,11 +318,12 @@ function latency(value: number | null): string {
                             />
                         </template>
 
-                        <g v-for="release in releases" :key="`${release.version}-${release.deployedAt}`">
+                        <g v-for="release in releases" :key="release.name">
+                            <title>{{ release.name }}</title>
                             <path :d="`M${release.x} 4V${chartHeight - 26}`" class="stroke-ink-3" />
                             <path :d="`M${release.x} 4l8 4-8 4z`" class="fill-ink-2" />
                             <text v-if="release.isLabelled" :x="release.x + 12" y="12" class="fill-ink-2">
-                                {{ release.version }}
+                                {{ release.label }}
                             </text>
                         </g>
                         <text

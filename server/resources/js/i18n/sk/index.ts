@@ -309,6 +309,10 @@ const sk: Translated<typeof en> = {
         legendActivity: 'Požiadavky a úlohy, každý riadok má vlastnú mierku',
         legendFailures: 'Zlyhania, červené od 1 % za hodinu',
         legendRelease: 'Nová verzia',
+        legendProblem: 'Začiatok problému, číslo znamená viac naraz',
+        problems: '{n} problém | {n} problémy | {n} problémov',
+        releases: '{n} nová verzia | {n} nové verzie | {n} nových verzií',
+        release: 'Nová verzia {version}',
         legendNight: 'Noc, 22:00 až 6:00',
     },
     problems: {

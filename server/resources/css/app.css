@@ -1213,6 +1213,67 @@
         color: var(--button-ink);
     }
 
+    .strip-mark {
+        display: inline-flex;
+        min-width: 1.25rem;
+        height: 1.25rem;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        transition: background-color 120ms;
+    }
+
+    .strip-mark::before {
+        content: '';
+        position: absolute;
+        inset: -0.25rem -0.125rem;
+    }
+
+    .strip-mark.is-group {
+        padding-inline: 0.375rem;
+        background: var(--sheet);
+        box-shadow: 0 0 0 1px var(--line-strong);
+    }
+
+    .strip-mark:hover,
+    .strip-mark[data-state='open'] {
+        background: var(--sunken);
+        box-shadow: 0 0 0 1px var(--control-line);
+    }
+
+    .mark-list {
+        transform-origin: var(--reka-popover-content-transform-origin);
+    }
+
+    .mark-list[data-state='open'] {
+        animation: menu-in 140ms cubic-bezier(0.2, 0.9, 0.25, 1);
+    }
+
+    .mark-list[data-state='closed'] {
+        animation: menu-out 110ms ease-in forwards;
+    }
+
+    .mark-entry {
+        display: flex;
+        gap: 0.625rem;
+        padding: 0.4375rem 0.625rem;
+        border-radius: var(--radius-sm);
+        color: inherit;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        text-decoration: none;
+    }
+
+    a.mark-entry:hover,
+    a.mark-entry:focus-visible {
+        background: var(--sunken);
+    }
+
     .language-list {
         overflow: clip;
         border: 1px solid var(--line-strong);
