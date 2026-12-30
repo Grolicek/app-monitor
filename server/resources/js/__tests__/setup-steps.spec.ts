@@ -167,7 +167,13 @@ describe('the snippets of an application', () => {
         const all = connectSnippets({ ...input, repository: null, platform: 'laravel' });
 
         expect(all.map(({ key }) => key)).toEqual(['variables', 'proof']);
-        expect(connectSnippets({ ...input, platform: 'laravel' }).at(2)?.value).toContain('ghcr.io/owner/watch-agent');
+    });
+
+    it('start the agent before the application proves its connection', () => {
+        const all = connectSnippets({ ...input, platform: 'laravel' });
+
+        expect(all.map(({ key }) => key)).toEqual(['variables', 'agent', 'laravel', 'proof']);
+        expect(all[1]?.value).toContain('ghcr.io/owner/watch-agent');
     });
 });
 

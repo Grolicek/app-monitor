@@ -710,7 +710,7 @@ export default {
         },
         text: {
             variables: 'The application or the agent beside it needs both.',
-            laravel: 'Run them in the folder of the application. Restart its workers afterwards.',
+            laravel: 'Run them in the folder of the application while the agent runs. Restart its workers afterwards.',
             agent: 'It takes the records from the application and sends them here. Podman works in the same way.',
             node: 'Run them in the folder of the service. It needs no agent.',
             nodeCode: 'Records leave every few seconds after that.',

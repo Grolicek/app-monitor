@@ -704,7 +704,7 @@ const sk: Translated<typeof en> = {
         },
         text: {
             variables: 'Obe potrebuje aplikácia alebo agent vedľa nej.',
-            laravel: 'Spustite ich v priečinku aplikácie. Potom reštartujte jej workery.',
+            laravel: 'Spustite ich v priečinku aplikácie, keď agent beží. Potom reštartujte jej workery.',
             agent: 'Preberá záznamy od aplikácie a posiela ich sem. Rovnako funguje aj Podman.',
             node: 'Spustite ich v priečinku služby. Agenta nepotrebuje.',
             nodeCode: 'Záznamy potom odchádzajú každých pár sekúnd.',

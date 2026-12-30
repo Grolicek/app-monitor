@@ -72,10 +72,6 @@ export function connectSnippets(input: ConnectInput): ConnectSnippet[] {
     const address = usesExtension ? 'MONITOR_URL' : 'MONITOR_SERVER';
     const snippets: ConnectSnippet[] = [{ key: 'variables', value: `${address}=${origin}\nMONITOR_TOKEN=${token}` }];
 
-    if (platform === 'laravel' && repository !== null) {
-        snippets.push({ key: 'laravel', value: laravelCommands(repository) });
-    }
-
     if (platform === 'node') {
         if (repository !== null) {
             snippets.push({ key: 'node', value: nodeCommands(repository) });
@@ -84,6 +80,10 @@ export function connectSnippets(input: ConnectInput): ConnectSnippet[] {
         snippets.push({ key: 'nodeCode', value: NODE_CODE });
     } else if (repository !== null) {
         snippets.push({ key: 'agent', value: agentCommand(input) });
+    }
+
+    if (platform === 'laravel' && repository !== null) {
+        snippets.push({ key: 'laravel', value: laravelCommands(repository) });
     }
 
     return [...snippets, { key: 'proof', value: proofCommand(input) }];
