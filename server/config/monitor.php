@@ -40,6 +40,17 @@ return [
         'certificate_critical_days' => 7,
     ],
 
+    'network' => [
+        'allow_private' => (bool) env('MONITOR_ALLOW_PRIVATE_NETWORKS', true),
+    ],
+
+    'problems' => [
+        'code_resolve_days' => 14,
+        'flapping_minutes' => 15,
+        'flapping_hold_minutes' => 5,
+        'dependency_hold_minutes' => 2,
+    ],
+
     'notifications' => [
         'escalate_after_minutes' => 30,
         'reminder_hours' => 24,

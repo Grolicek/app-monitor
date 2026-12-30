@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Console\Demo\DemoWorkspace;
+use App\Core\Enums\ProblemKind;
+use App\Core\Enums\ProblemState;
+use App\Models\Problem;
+use App\Models\User;
+use App\Models\Workspace;
+use Tests\Feature\Api\Office;
+
+it('creates the demo and replaces only its own workspace', function () {
+    $other = Office::open();
+
+    $this->artisan('monitor:demo', ['--password' => 'demo-password'])->assertSuccessful();
+    $this->artisan('monitor:demo', ['--password' => 'demo-password'])->assertSuccessful();
+
+    expect(Workspace::query()->pluck('slug')->all())->toEqualCanonicalizing(['office', 'demo'])
+        ->and($other->environment->fresh())->not->toBeNull()
+        ->and(Problem::query()->distinct()->pluck('kind')->all())->toHaveCount(count(ProblemKind::cases()))
+        ->and(Problem::query()->distinct()->pluck('state')->all())->toHaveCount(count(ProblemState::cases()));
+
+    $this->postJson('/login', ['email' => DemoWorkspace::OWNER_EMAIL, 'password' => 'demo-password'])->assertOk();
+    $overview = $this->getJson('/api/v1/workspaces/demo/overview')->assertOk()->json('data');
+
+    expect($overview['environments'])->toHaveCount(8)
+        ->and(array_values(array_unique(array_column($overview['environments'], 'status'))))->toEqualCanonicalizing(['critical', 'warning', 'silent', 'ok'])
+        ->and(min($overview['environments'][0]['activity']))->toBeGreaterThan(0);
+
+    $problem = Problem::query()->where('title', 'like', '%GatewayTimeout%')->sole();
+    $detail = $this->getJson("/api/v1/workspaces/demo/problems/{$problem->id}")->assertOk()->json('data');
+    expect(array_sum(array_column($detail['histogram'], 'count')))->toBe($detail['occurrences']);
+    $this->getJson("/api/v1/workspaces/demo/problems/{$problem->id}/events")->assertJsonCount(40, 'data');
+});
+
+it('refuses production and foreign workspaces', function () {
+    $this->app->detectEnvironment(fn () => 'production');
+    $this->artisan('monitor:demo')->assertFailed();
+    $this->app->detectEnvironment(fn () => 'testing');
+
+    Office::open('demo');
+    $this->artisan('monitor:demo')->assertFailed();
+    expect(User::query()->where('email', DemoWorkspace::OWNER_EMAIL)->exists())->toBeFalse();
+});

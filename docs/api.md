@@ -19,6 +19,17 @@ Roles: a viewer reads, a member also acts on problems, an owner also changes set
 
 `User` is `{id, name, email, locale, twoFactorEnabled}`. Fortify also serves `/user/two-factor-authentication`, `/user/two-factor-qr-code`, `/user/two-factor-recovery-codes`, `/user/confirmed-two-factor-authentication`, `/user/confirm-password`, `/user/password` and `/user/profile-information`.
 
+| Method and path | Body or query | Answer |
+|---|---|---|
+| `PUT /user/profile-information` | `name, email, locale`, and `current_password` when the email changes | 200 |
+| `PUT /user/password` | `current_password, password, password_confirmation` | 200 |
+| `POST /forgot-password` | `email` | 200 with the same answer for an unknown address |
+| `POST /reset-password` | `token, email, password, password_confirmation` | 200, the mail links to the page `/reset-password/{token}?email=` |
+| `GET /api/v1/invitations/{membership}` | `expires, signature` | `{data: {workspaceName, name, email, expiresAt}}`, open to guests, 403 when the link is wrong or expired, 410 when it was used |
+| `POST /api/v1/invitations/{membership}` | query `expires, signature`, body `name, password, password_confirmation` | 204, sets the password and signs the person in |
+
+The invitation link opens the page `/invitations/{membership}?expires=&signature=`, which passes both values on. A sign in through OpenID Connect that fails returns to `/login?error=` with `oidc_failed`, `oidc_unverified_email` or `oidc_unknown_member`. The two factor paths answer 423 until the password was confirmed through `/user/confirm-password`.
+
 ## Reading
 
 All paths below start with `/api/v1/workspaces/{workspace}`.
@@ -107,6 +118,7 @@ interface MetricSeries {
   resolutionSeconds: number
   points: { startsAt: string; count: number; failures: number; averageMs: number | null; p95: number | null }[]
   totals: { count: number; failures: number; averageMs: number | null; p95: number | null }
+  releases: { version: string; deployedAt: string }[]   // of this environment within the range, oldest first
 }
 
 interface GroupSummary { groupHash: string; name: string; count: number; failures: number; averageMs: number | null; p95: number | null; lastSeenAt: string }
@@ -148,11 +160,13 @@ Each answers with the fresh `ProblemDetail`.
 | `/projects/{project-slug}/issue-connection` | GET, PUT, DELETE | `{type, config, isEnabled, lastError}` |
 | `/exports` and `/exports/{export}` | GET, POST, PATCH, DELETE | `{id, type, name, config, tokenHint, isEnabled, summarizedAt, lastReadAt}`, POST answers with `token` once |
 | `/exports/{export}/token` | POST | a new `token` once |
-| `/members` and `/members/{membership}` | GET, POST, PATCH, DELETE | `{id, user: {id, name, email}, role}`, POST takes `name, email, role` and answers with `inviteUrl` |
+| `/members` and `/members/{membership}` | GET, POST, PATCH, DELETE | `{id, user: {id, name, email}, role, isPending}`, POST takes `name, email, role` and answers with `inviteUrl`, which is `null` for a person who already has an account. POST for a pending member answers with a fresh link |
 | `/settings` | GET, PATCH | `{name, locale, timezone, digestTime}` |
 | `/modules` | GET | `{channels: ModuleForm[], checks: ModuleForm[], issueTrackers: ModuleForm[], exporters: ModuleForm[]}` |
 
-`ModuleForm` is `{key, fields: [{name, type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'select' | 'project_list', required, options?, default?}]}`. The interface translates labels from the module key and field name.
+Channels, exports and issue connections are readable by owners only.
+
+`ModuleForm` is `{key, fields: [{name, type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'select' | 'project_list' | 'environment_list', required, options?, default?}]}`. The interface translates labels from the module key and field name.
 
 ## Machines
 
@@ -171,6 +185,10 @@ These paths use `Authorization: Bearer` with an environment token.
 | `GET /export/zabbix` | none, with the token of an export |
 
 A body may be sent with `Content-Encoding: gzip`. Accepted data answers 202. Limits answer 413 or 429 with `Retry-After`.
+
+An error body is `{message, stop, refresh_in?}`. With `stop` the sender discards its data and signs in again after `refresh_in` seconds. A 413 has no `Retry-After`, because the same body never fits. The same batch sent twice to `/api/ingest/nightwatch` within ten minutes is stored once.
+
+The `payload` of a stored exception holds `exceptionClass`, `message`, `file`, `line` and `trace` in the shape of `ProblemDetail.context`. A job attempt, a request and a task hold the text of their exception in `message`.
 
 ### Records of the Laravel extension
 

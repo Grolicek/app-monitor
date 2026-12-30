@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\Enums\DeliveryStatus;
 use App\Core\Enums\NotificationReason;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,6 +31,8 @@ class NotificationDelivery extends Model
         return [
             'reason' => NotificationReason::class,
             'delivered_at' => 'immutable_datetime',
+            'status' => DeliveryStatus::class,
+            'message' => 'array',
         ];
     }
 }

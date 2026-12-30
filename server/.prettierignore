@@ -1,0 +1,7 @@
+node_modules
+vendor
+public
+storage
+resources/views
+resources/zabbix
+package-lock.json

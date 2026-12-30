@@ -28,6 +28,8 @@ class ProblemIssue extends Model
     {
         return [
             'is_open' => 'boolean',
+            'last_commented_at' => 'immutable_datetime',
+            'synced_at' => 'immutable_datetime',
         ];
     }
 }

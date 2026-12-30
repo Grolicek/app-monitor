@@ -11,7 +11,8 @@ use Carbon\CarbonImmutable;
 final readonly class ProblemReport
 {
     /**
-     * @param  string  $fingerprint  Unique per environment and stable across repeats.
+     * @param  string  $fingerprint  Unique per environment and stable across repeats. It starts with the detector key and a colon.
+     * @param  int  $occurrences  New occurrences this report adds, 0 when a known condition merely persists.
      * @param  array<string, mixed>  $context  Facts shown on the problem page, free of personal data.
      */
     public function __construct(

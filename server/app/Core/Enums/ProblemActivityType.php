@@ -17,6 +17,7 @@ enum ProblemActivityType: string
     case Commented = 'commented';
     case IssueCreated = 'issue_created';
     case IssueFailed = 'issue_failed';
+    case FixRequested = 'fix_requested';
     case Notified = 'notified';
     case NotificationFailed = 'notification_failed';
 }

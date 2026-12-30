@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'oidc' => [
+        'issuer' => rtrim((string) env('MONITOR_OIDC_ISSUER', ''), '/'),
+        'client_id' => (string) env('MONITOR_OIDC_CLIENT_ID', ''),
+        'client_secret' => (string) env('MONITOR_OIDC_CLIENT_SECRET', ''),
+        'label' => (string) env('MONITOR_OIDC_LABEL', 'OpenID Connect'),
+        'scopes' => array_values(array_filter(explode(' ', (string) env('MONITOR_OIDC_SCOPES', 'openid email profile')))),
+    ],
+
 ];

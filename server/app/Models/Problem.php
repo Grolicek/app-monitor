@@ -79,6 +79,9 @@ class Problem extends Model
             'resolved_at' => 'immutable_datetime',
             'escalated_at' => 'immutable_datetime',
             'last_notified_at' => 'immutable_datetime',
+            'stays_muted' => 'boolean',
+            'alerted_at' => 'immutable_datetime',
+            'notify_after' => 'immutable_datetime',
         ];
     }
 }
