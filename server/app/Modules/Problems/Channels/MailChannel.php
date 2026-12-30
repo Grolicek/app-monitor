@@ -7,6 +7,7 @@ namespace App\Modules\Problems\Channels;
 use App\Core\Contracts\Channel;
 use App\Core\Contracts\DescribesFields;
 use App\Core\Data\ProblemMessage;
+use App\Modules\Mail\MailFailureText;
 use Illuminate\Contracts\Mail\Factory;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mime\Exception\ExceptionInterface as MimeException;
@@ -39,14 +40,8 @@ final readonly class MailChannel implements Channel, DescribesFields
     {
         try {
             $this->mail->mailer()->to($config['addresses'])->send(new ProblemMail($message));
-        } catch (TransportExceptionInterface $exception) {
-            $code = $exception->getCode();
-
-            throw new DeliveryFailed($code > 0
-                ? __('The mail server refused the message with code :code.', ['code' => $code])
-                : __('The mail server could not be reached.'));
-        } catch (MimeException) {
-            throw new DeliveryFailed(__('The list of recipients holds an invalid address.'));
+        } catch (TransportExceptionInterface|MimeException $exception) {
+            throw new DeliveryFailed(MailFailureText::of($exception));
         }
     }
 }

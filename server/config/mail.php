@@ -31,7 +31,7 @@ return [
     |
     | Supported: "smtp", "sendmail", "mailgun", "ses", "ses-v2",
     |            "postmark", "resend", "log", "array",
-    |            "failover", "roundrobin"
+    |            "failover", "roundrobin", "graph"
     |
     */
 
@@ -47,6 +47,20 @@ return [
             'password' => env('MAIL_PASSWORD'),
             'timeout' => null,
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
+        ],
+
+        'graph' => [
+            'transport' => 'graph',
+            'tenant' => env('MAIL_GRAPH_TENANT'),
+            'client_id' => env('MAIL_GRAPH_CLIENT_ID'),
+            'client_secret' => env('MAIL_GRAPH_CLIENT_SECRET'),
+            'certificate' => env('MAIL_GRAPH_CERTIFICATE'),
+            'certificate_key' => env('MAIL_GRAPH_CERTIFICATE_KEY'),
+            'certificate_passphrase' => env('MAIL_GRAPH_CERTIFICATE_PASSPHRASE'),
+            'mailbox' => env('MAIL_GRAPH_MAILBOX') ?: env('MAIL_FROM_ADDRESS'),
+            'save_to_sent_items' => env('MAIL_GRAPH_SAVE_TO_SENT_ITEMS', false),
+            'login_url' => env('MAIL_GRAPH_LOGIN_URL'),
+            'graph_url' => env('MAIL_GRAPH_URL'),
         ],
 
         'ses' => [

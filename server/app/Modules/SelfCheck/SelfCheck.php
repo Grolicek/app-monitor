@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\SelfCheck;
 
 use App\Models\Workspace;
+use App\Modules\Mail\CertificateWatch;
 use Illuminate\Contracts\Foundation\Application;
 
 final readonly class SelfCheck
@@ -14,6 +15,7 @@ final readonly class SelfCheck
         private SchedulerPulse $scheduler,
         private WaitingJobs $jobs,
         private LateChecks $checks,
+        private CertificateWatch $mailCertificate,
     ) {}
 
     /**
@@ -55,6 +57,14 @@ final readonly class SelfCheck
 
         if ($this->app->isProduction() && (bool) config('app.debug')) {
             $findings[] = new Finding(Finding::DEBUG);
+        }
+
+        if ($this->mailCertificate->isUsed()) {
+            $expiresAt = $this->mailCertificate->expiresAt();
+
+            if ($this->mailCertificate->needsAttention($expiresAt)) {
+                $findings[] = new Finding(Finding::MAIL_CERTIFICATE, $expiresAt);
+            }
         }
 
         return $findings;

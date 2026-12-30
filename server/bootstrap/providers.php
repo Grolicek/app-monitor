@@ -9,6 +9,7 @@ use App\Modules\Checks\ChecksServiceProvider;
 use App\Modules\Export\ExportServiceProvider;
 use App\Modules\Ingest\IngestServiceProvider;
 use App\Modules\Issues\IssuesServiceProvider;
+use App\Modules\Mail\MailServiceProvider;
 use App\Modules\Problems\ProblemsServiceProvider;
 use App\Modules\SelfCheck\SelfCheckServiceProvider;
 use App\Providers\AppServiceProvider;
@@ -18,6 +19,7 @@ return [
     AppServiceProvider::class,
     AccountServiceProvider::class,
     SelfCheckServiceProvider::class,
+    MailServiceProvider::class,
     IngestServiceProvider::class,
     ProblemsServiceProvider::class,
     ChecksServiceProvider::class,

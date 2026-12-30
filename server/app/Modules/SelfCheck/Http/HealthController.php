@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\SelfCheck\Http;
 
+use App\Modules\Mail\CertificateWatch;
 use App\Modules\SelfCheck\DatabaseProbe;
 use App\Modules\SelfCheck\Finding;
 use App\Modules\SelfCheck\SchedulerPulse;
@@ -27,6 +28,7 @@ final readonly class HealthController
         private SchedulerPulse $scheduler,
         private WaitingJobs $jobs,
         private HealthReader $reader,
+        private CertificateWatch $mailCertificate,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -102,6 +104,12 @@ final readonly class HealthController
                 'status' => $statusOf(Finding::DEBUG, HealthAnswer::WARN),
                 'time' => $time,
             ],
+            ...($this->mailCertificate->isUsed() ? ['mail:certificate' => [
+                'componentType' => 'system',
+                'observedValue' => $this->mailCertificate->expiresAt()?->toIso8601ZuluString(),
+                'status' => $statusOf(Finding::MAIL_CERTIFICATE, HealthAnswer::WARN),
+                'time' => $time,
+            ]] : []),
         ];
     }
 
