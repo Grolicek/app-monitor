@@ -333,3 +333,78 @@ async fn the_session_is_refreshed_on_time() {
     server.wait_for("/api/agent-auth", 4).await;
     agent.stop().await;
 }
+
+fn state_folder(name: &str) -> std::path::PathBuf {
+    let folder =
+        std::env::temp_dir().join(format!("monitor-agent-state-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+
+    folder
+}
+
+fn files_in(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect()
+}
+
+fn keeping_agent(server: &str, folder: &std::path::Path) -> RunningAgent {
+    RunningAgent::start(server, &format!("state_folder = {folder:?}\n{FAST_RELAY}"))
+}
+
+#[tokio::test]
+async fn unsent_records_survive_a_restart_and_arrive_once() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = state_folder("restart");
+    let agent = keeping_agent("http://127.0.0.1:1", &folder);
+    send(agent.address, TOKEN, r#"[{"n":1}]"#).await;
+    send(agent.address, OTHER_TOKEN, r#"[{"n":2}]"#).await;
+    agent.stop().await;
+    let files = files_in(&folder);
+    assert_eq!(files.len(), 2);
+
+    for file in &files {
+        let mode = file.metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    let still_away = keeping_agent("http://127.0.0.1:1", &folder);
+    still_away.stop().await;
+    assert_eq!(files_in(&folder).len(), 2);
+
+    let server = MockServer::start().await;
+    let agent = keeping_agent(&format!("http://{}", server.address), &folder);
+    let mut batches = server.wait_for_batches(2).await;
+    batches.sort_by_key(|batch| batch.body.to_string());
+    assert_eq!(batches[0].body, json!({"records": [{"n": 1}]}));
+    assert_eq!(batches[1].authorization, "Bearer session-of-other-token");
+    agent.stop().await;
+    assert!(files_in(&folder).is_empty());
+    assert_eq!(server.batches().len(), 2);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[tokio::test]
+async fn a_broken_state_folder_does_not_stop_the_agent() {
+    let folder = state_folder("broken");
+    std::fs::create_dir_all(&folder).unwrap();
+    let hash = String::from_utf8(Secret::new(TOKEN.into()).hash().to_vec()).unwrap();
+    std::fs::write(folder.join(format!("{hash}-1-1-3.batch")), "no gzip").unwrap();
+    std::fs::write(folder.join(format!("{hash}-nonsense.batch")), "").unwrap();
+    let server = MockServer::start().await;
+    let address = format!("http://{}", server.address);
+
+    for state in [
+        folder.clone(),
+        folder.join(format!("{hash}-nonsense.batch")),
+    ] {
+        let agent = keeping_agent(&address, &state);
+        send(agent.address, TOKEN, r#"[{"n":1}]"#).await;
+        agent.stop().await;
+    }
+
+    assert_eq!(server.batches().len(), 2);
+    std::fs::remove_dir_all(folder).unwrap();
+}

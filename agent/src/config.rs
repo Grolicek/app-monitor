@@ -26,6 +26,7 @@ struct FileContent {
     ca_file: Option<PathBuf>,
     host: Option<String>,
     log: Option<String>,
+    state_folder: Option<PathBuf>,
     relay: RelayContent,
     heartbeat: HeartbeatContent,
     applications: Vec<ApplicationContent>,
@@ -109,6 +110,7 @@ pub struct Config {
     pub ca_file: Option<PathBuf>,
     pub host: String,
     pub log: Level,
+    pub state_folder: Option<PathBuf>,
     pub relay: Option<Relay>,
     pub heartbeat: Heartbeat,
     pub applications: Vec<Application>,
@@ -195,6 +197,9 @@ impl Config {
                 .map(PathBuf::from)
                 .or(content.ca_file),
             log,
+            state_folder: environment("MONITOR_STATE_FOLDER")
+                .map(PathBuf::from)
+                .or(content.state_folder),
             relay: read_relay(content.relay, environment)?,
             heartbeat: read_heartbeat(content.heartbeat, &host)?,
             host,

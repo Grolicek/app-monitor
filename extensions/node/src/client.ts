@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 
 import { describeException, type ExceptionDetails } from './exception.js'
@@ -15,6 +16,12 @@ const DEFAULT_HEARTBEAT_SECONDS = 60
 const FATAL_EXIT_CODE = 1
 
 type Later = Extract<Outcome, { kind: 'later' }>
+
+/** Events that travel together. The monitor stores a batch once, however often its key arrives. */
+interface Batch {
+    key: string
+    events: MonitorEvent[]
+}
 
 export interface MonitorOptions {
     /** Address of the monitor, such as `https://monitor.example.com`. */
@@ -51,6 +58,10 @@ export interface EventDetails {
     durationMs?: number
 }
 
+function toBatch(events: MonitorEvent[]): Batch {
+    return { key: randomUUID(), events }
+}
+
 export class Monitor {
     readonly #options: MonitorOptions
     readonly #transport: Transport | null
@@ -58,6 +69,7 @@ export class Monitor {
     readonly #heartbeats = new Set<NodeJS.Timeout>()
     readonly #bufferSize: number
     #events: MonitorEvent[] = []
+    #unsent: Batch[] = []
     #timer: NodeJS.Timeout | null = null
     #sending: Promise<void> | null = null
     #failures = 0
@@ -116,7 +128,7 @@ export class Monitor {
         await Promise.race([this.#drain(), timeout])
         clearTimeout(timer)
 
-        return this.#events.length === 0 && this.#sending === null
+        return this.#waiting() === 0 && this.#sending === null
     }
 
     /** Stop the heartbeat and send the rest. Call it before the service ends. */
@@ -177,9 +189,24 @@ export class Monitor {
     }
 
     #dropOldest(): void {
-        if (this.#events.length > this.#bufferSize) {
-            this.#events.splice(0, this.#events.length - this.#bufferSize)
+        let surplus = this.#waiting() - this.#bufferSize
+
+        while (surplus > 0) {
+            const oldest = this.#unsent[0]?.events ?? this.#events
+            surplus -= oldest.splice(0, surplus).length
+
+            if (oldest.length === 0) {
+                this.#unsent.shift()
+            }
         }
+    }
+
+    #waiting(): number {
+        return this.#unsent.reduce((total, batch) => total + batch.events.length, this.#events.length)
+    }
+
+    #nextBatch(): Batch | undefined {
+        return this.#unsent.shift() ?? (this.#events.length > 0 ? toBatch(this.#events.splice(0, EVENTS_PER_BATCH)) : undefined)
     }
 
     #schedule(delayMs: number): void {
@@ -210,7 +237,7 @@ export class Monitor {
         this.#sending ??= this.#sendAll().finally(() => {
             this.#sending = null
 
-            if (this.#events.length > 0) {
+            if (this.#waiting() > 0) {
                 this.#schedule(FLUSH_AFTER_MS)
             }
         })
@@ -219,12 +246,11 @@ export class Monitor {
     }
 
     async #sendAll(): Promise<void> {
-        while (this.#transport !== null && this.#events.length > 0) {
-            const batch = this.#events.splice(0, EVENTS_PER_BATCH)
+        for (let batch = this.#nextBatch(); this.#transport !== null && batch !== undefined; batch = this.#nextBatch()) {
             const { unsent, outcome } = await this.#sendBatch(this.#transport, batch)
 
             if (outcome !== null) {
-                this.#events.unshift(...unsent)
+                this.#unsent.unshift(...unsent)
                 this.#dropOldest()
                 this.#pause(outcome)
 
@@ -236,15 +262,15 @@ export class Monitor {
     }
 
     /** Halves a refused batch until only the events the monitor cannot read are left out. */
-    async #sendBatch(transport: Transport, batch: MonitorEvent[]): Promise<{ unsent: MonitorEvent[]; outcome: Later | null }> {
+    async #sendBatch(transport: Transport, batch: Batch): Promise<{ unsent: Batch[]; outcome: Later | null }> {
         const parts = [batch]
         let refusals = 0
 
         for (let part = parts.shift(); part !== undefined; part = parts.shift()) {
-            const outcome = await transport.send('events', { events: part })
+            const outcome = await transport.send('events', { events: part.events }, part.key)
 
             if (outcome.kind === 'later') {
-                return { unsent: [part, ...parts].flat(), outcome }
+                return { unsent: [part, ...parts], outcome }
             }
 
             if (outcome.kind === 'accepted') {
@@ -253,9 +279,9 @@ export class Monitor {
 
             refusals++
 
-            if (outcome.isAboutContent && part.length > 1 && refusals <= MOST_REFUSALS_PER_BATCH) {
-                const middle = Math.ceil(part.length / 2)
-                parts.unshift(part.slice(0, middle), part.slice(middle))
+            if (outcome.isAboutContent && part.events.length > 1 && refusals <= MOST_REFUSALS_PER_BATCH) {
+                const middle = Math.ceil(part.events.length / 2)
+                parts.unshift(toBatch(part.events.slice(0, middle)), toBatch(part.events.slice(middle)))
             } else {
                 this.#report(new Error(outcome.reason))
             }

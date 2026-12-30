@@ -55,9 +55,7 @@
 	}
 }
 
-{$MONITOR_DOMAIN::8080} {
-	import application
-}
+import /etc/caddy/entrance/{$MONITOR_ENTRANCE:port}.caddy
 
 http://127.0.0.1:8081 {
 	bind 127.0.0.1

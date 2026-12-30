@@ -1,5 +1,7 @@
 *
 !product.json
+!release.json
+!packaging/updater
 !packaging/container
 !packaging/e2e/application/overlay
 !extensions/laravel

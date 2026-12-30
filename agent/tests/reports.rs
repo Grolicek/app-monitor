@@ -136,7 +136,7 @@ async fn every_application_gets_a_heartbeat() {
             "service": "Agent web-1",
             "kind": "agent",
             "expectedEverySeconds": 60,
-            "release": env!("CARGO_PKG_VERSION"),
+            "release": monitor_agent::VERSION,
             "status": "ok",
             "summary": null,
         })

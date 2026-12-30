@@ -7,6 +7,7 @@ namespace Monitor\Laravel\Server;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Sleep;
 
 /**
  * Talks to the monitor itself. Only commands use it, never a request or a job.
@@ -17,6 +18,8 @@ final readonly class ServerClient
 
     private const int TOTAL_SECONDS = 10;
 
+    private const array PAUSES_IN_SECONDS = [2, 4, 8, 16];
+
     public function __construct(private Factory $http) {}
 
     public function checkToken(string $url, #[\SensitiveParameter] string $token): ServerAnswer
@@ -25,11 +28,24 @@ final readonly class ServerClient
     }
 
     /**
+     * A restart of the monitor takes a few seconds, so an announcement waits for its end.
+     *
      * @param  array<string, string|null>  $deployment
      */
     public function announce(string $url, #[\SensitiveParameter] string $token, array $deployment): ServerAnswer
     {
-        return $this->post($url, $token, '/api/deployments', $deployment);
+        $answer = $this->post($url, $token, '/api/deployments', $deployment);
+
+        foreach (self::PAUSES_IN_SECONDS as $seconds) {
+            if (! $answer->isTemporary()) {
+                break;
+            }
+
+            Sleep::for($seconds)->seconds();
+            $answer = $this->post($url, $token, '/api/deployments', $deployment);
+        }
+
+        return $answer;
     }
 
     /**

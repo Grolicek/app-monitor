@@ -1,7 +1,8 @@
 [Unit]
 Description=Monitor agent
 Wants=network-online.target
-After=network-online.target
+Requires=monitor-agent.socket
+After=network-online.target monitor-agent.socket
 
 [Service]
 ExecStart=/usr/local/bin/monitor-agent run
@@ -13,6 +14,9 @@ DynamicUser=yes
 LoadCredential=shop-token:/etc/monitor-agent/shop-token
 Environment=MONITOR_CONFIG=/etc/monitor-agent/config.toml
 Environment=MONITOR_HOST=%H
+Environment=MONITOR_STATE_FOLDER=%S/monitor-agent
+StateDirectory=monitor-agent
+StateDirectoryMode=0700
 
 CapabilityBoundingSet=
 AmbientCapabilities=

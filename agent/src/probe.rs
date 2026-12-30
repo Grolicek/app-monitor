@@ -186,7 +186,7 @@ pub async fn send_heartbeats(
                 service: &heartbeat.name,
                 kind: "agent",
                 expected_every_seconds: heartbeat.every.as_secs(),
-                release: env!("CARGO_PKG_VERSION"),
+                release: crate::VERSION,
                 status: if has_losses { "warning" } else { "ok" },
                 summary: has_losses.then(|| format!("{new_losses} messages were lost")),
             })

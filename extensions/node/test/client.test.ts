@@ -139,6 +139,22 @@ describe('trouble', () => {
         assert.deepEqual(server.events().map((entry) => entry['attributes'].number), [7, 8, 9])
     })
 
+    it('sends the same batch with the same key until it is accepted', async () => {
+        const monitor = connect()
+        server.status = 503
+        monitor.event('first')
+        await monitor.flush()
+        monitor.event('second')
+        await monitor.flush()
+        server.status = 202
+        await monitor.flush()
+
+        const keys = server.received.map((request) => request.headers['idempotency-key'])
+        assert.deepEqual(server.received.map((request) => request.body.events?.map((entry) => entry['name'])), [['first'], ['first'], ['first'], ['second']])
+        assert.equal(new Set(keys.slice(0, 3)).size, 1)
+        assert.equal(new Set(keys).size, 2)
+    })
+
     it('drops what the monitor refuses', async () => {
         const monitor = connect()
         server.status = 422

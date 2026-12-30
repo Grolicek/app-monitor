@@ -1,0 +1,985 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2329
+set -euo pipefail
+
+export LC_ALL=C.UTF-8
+umask 077
+
+readonly updater_version=1.0.0
+readonly config_file="${MONITOR_UPDATER_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/monitor/updater.env}"
+readonly version_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+readonly most_attempts=3
+readonly start_seconds=120
+readonly errors_allowed=8
+readonly settle_probes=5
+readonly report_again_seconds=300
+readonly report_keep_seconds=86400
+readonly image_bytes=2000000000
+readonly spare_bytes=500000000
+readonly longest_message=400
+readonly busy=75
+
+ENGINE=quadlet
+NAME=monitor
+IMAGE=
+PORT=8080
+BACKUP_FOLDER="${XDG_DATA_HOME:-$HOME/.local/share}/monitor/backups"
+STATE_FOLDER="${XDG_STATE_HOME:-$HOME/.local/state}/monitor-updater"
+COMPOSE_FOLDER=
+KEEPS_BACKUPS=5
+
+RUN='' FROM='' TO='' STEP='' FROM_IMAGE='' TO_IMAGE='' OLD_IMAGE='' BACKUP='' BACKUP_BYTES='' REASON='' ATTEMPT=1
+
+say() {
+    printf '%s\n' "$*"
+}
+
+fail() {
+    REASON="$*"
+    say "$REASON" >&2
+
+    return 1
+}
+
+stop_with() {
+    say "$*" >&2
+    exit 1
+}
+
+usage() {
+    cat <<'TEXT'
+Usage: monitor-updater <command>
+
+  run               Ask the monitor what is wanted and do it, for a timer
+  check             Look for a new version and tell the monitor
+  update [VERSION]  Update now, to the newest version by default
+  back              Return to the previous version
+  restore FILE      Put a backup in the place of the database
+  status            Show the versions, an open update and the backups
+  version           Print the version of this program
+TEXT
+}
+
+read_values() {
+    local file="$1" allowed=" $2 " key value
+
+    while IFS='=' read -r key value || [[ -n "$key" ]]; do
+        if [[ "$allowed" == *" $key "* ]]; then
+            printf -v "$key" '%s' "$value"
+        fi
+    done < "$file"
+}
+
+read_config() {
+    [[ -r "$config_file" ]] || stop_with "The settings $config_file are missing. docs/install.md shows them."
+    read_values "$config_file" 'ENGINE NAME IMAGE PORT BACKUP_FOLDER STATE_FOLDER COMPOSE_FOLDER KEEPS_BACKUPS'
+
+    [[ "$ENGINE" == quadlet || "$ENGINE" == compose ]] || stop_with 'ENGINE has to be quadlet or compose.'
+    [[ "$NAME" =~ ^[a-z][a-z0-9-]*$ ]] || stop_with 'NAME may hold small letters, digits and hyphens.'
+    [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9._:/-]*:[A-Za-z0-9._-]+$ ]] || stop_with 'IMAGE needs a registry, a path and a tag.'
+    [[ "$PORT" =~ ^([0-9.]+:)?[0-9]+$ ]] || stop_with 'PORT has to be a port or an address with a port.'
+    [[ "$KEEPS_BACKUPS" =~ ^[1-9][0-9]?$ ]] || stop_with 'KEEPS_BACKUPS has to be a number from 1 to 99.'
+    [[ "$BACKUP_FOLDER" == /?* && "$STATE_FOLDER" == /?* ]] || stop_with 'The folders need a full path.'
+
+    if [[ "$ENGINE" == compose && ! -d "$COMPOSE_FOLDER" ]]; then
+        stop_with 'COMPOSE_FOLDER has to name the folder of compose.yaml.'
+    fi
+
+    readonly current="localhost/$NAME-server:current"
+    readonly previous="localhost/$NAME-server:previous"
+    readonly candidate="localhost/$NAME-server:candidate"
+    readonly repository="${IMAGE%:*}"
+    readonly trial="$NAME-task-web"
+    readonly state_file="$STATE_FOLDER/run"
+    readonly reports_file="$STATE_FOLDER/reports"
+    readonly held_file="$STATE_FOLDER/held"
+    mkdir -p "$STATE_FOLDER" "$BACKUP_FOLDER"
+}
+
+if_quadlet() {
+    [[ "$ENGINE" == quadlet ]]
+}
+
+images() {
+    if if_quadlet; then
+        podman "$@"
+    else
+        docker "$@"
+    fi
+}
+
+compose() {
+    docker compose --project-directory "$COMPOSE_FOLDER" "$@"
+}
+
+in_role() {
+    local role="$1"
+    shift
+
+    if if_quadlet; then
+        podman exec --interactive "$NAME-$role" "$@"
+    else
+        compose exec -T "$role" "$@"
+    fi
+}
+
+container_of() {
+    if if_quadlet; then
+        say "$NAME-$1"
+    else
+        compose ps --all --quiet "$1" | head -n 1
+    fi
+}
+
+read_container() {
+    local container
+    container="$(container_of "$1")"
+    [[ -n "$container" ]] && images container inspect --format "$2" "$container" 2>/dev/null
+}
+
+stop_role() {
+    if if_quadlet; then
+        systemctl --user stop "$NAME-$1.service"
+    else
+        compose stop "$1"
+    fi
+}
+
+start_role() {
+    if if_quadlet; then
+        systemctl --user reset-failed "$NAME-$1.service" 2>/dev/null || true
+        systemctl --user restart "$NAME-$1.service"
+    else
+        compose up --detach --no-deps --no-build --pull never --force-recreate "$1"
+    fi
+}
+
+role_starts() {
+    if if_quadlet; then
+        systemctl --user show --property NRestarts --value "$NAME-$1.service"
+    else
+        read_container "$1" '{{.RestartCount}}'
+    fi
+}
+
+close_door() {
+    if if_quadlet; then
+        systemctl --user stop "$NAME-web.socket"
+    fi
+}
+
+clear_tasks() {
+    if if_quadlet; then
+        systemctl --user stop "$NAME-task@web.service" "$NAME-task@migrate.service" 2>/dev/null || true
+        systemctl --user reset-failed "$NAME-task@web.service" "$NAME-task@migrate.service" 2>/dev/null || true
+    else
+        docker rm --force "$trial" "$NAME-task-migrate" >/dev/null 2>&1 || true
+    fi
+}
+
+run_migrations() {
+    if if_quadlet; then
+        systemctl --user start --wait "$NAME-task@migrate.service" && return 0
+        journalctl --user --unit "$NAME-task@migrate.service" --output cat --lines 20 --no-pager 2>/dev/null | grep -i 'migration failed\|error\|reached' | tail -n 1
+
+        return 1
+    fi
+
+    MONITOR_IMAGE="$candidate" compose run --rm --no-deps -T --name "$NAME-task-migrate" web migrate 2>&1 | tail -n 3
+}
+
+start_trial() {
+    if if_quadlet; then
+        systemctl --user start "$NAME-task@web.service"
+    else
+        MONITOR_IMAGE="$candidate" compose run --detach --no-deps --env MONITOR_DOMAIN= --name "$trial" web web >/dev/null
+    fi
+}
+
+shorten() {
+    local text
+    text="$(printf '%s' "$1" | tr '\n\r\t' '   ' | tr -d '\000-\037\177')"
+    printf '%s' "${text:0:$longest_message}"
+}
+
+json_text() {
+    local text
+    text="$(shorten "$1")"
+    text="${text//\\/\\\\}"
+    printf '"%s"' "${text//\"/\\\"}"
+}
+
+# arithmetic runs hidden commands
+whole_number() {
+    if [[ "$1" =~ ^(0|[1-9][0-9]{0,17})$ ]]; then
+        say "$1"
+    else
+        return 1
+    fi
+}
+
+json_value() {
+    sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\{0,1\}\([A-Za-z0-9._-]*\).*/\1/p" <<< "$1" | head -n 1
+}
+
+ask_monitor() {
+    in_role web php artisan "$@" --no-ansi --no-interaction 2>/dev/null
+}
+
+deliver_reports() {
+    local moment run report now waiting=' '
+    [[ -s "$reports_file" ]] || return 0
+    now="$(date +%s)"
+    : > "$reports_file.partial"
+
+    while IFS=$'\t' read -r moment run report; do
+        if [[ "$waiting" != *" $run "* ]] && ask_monitor monitor:update:report "$run" >/dev/null <<< "$report"; then
+            continue
+        fi
+
+        waiting+="$run "
+
+        if (( now - moment < report_keep_seconds )); then
+            printf '%s\t%s\t%s\n' "$moment" "$run" "$report" >> "$reports_file.partial"
+        fi
+    done < "$reports_file"
+
+    mv "$reports_file.partial" "$reports_file"
+}
+
+reported_step() {
+    if [[ "$STEP" == return ]]; then
+        say verify
+    else
+        say "$STEP"
+    fi
+}
+
+report() {
+    local status="$1" body
+    [[ -n "$RUN" ]] || return 0
+    body="{\"status\":\"$status\",\"step\":\"$(reported_step)\""
+
+    if [[ -n "$REASON" ]]; then
+        body+=",\"message\":$(json_text "$REASON")"
+    fi
+
+    if [[ -n "$BACKUP" ]]; then
+        body+=",\"backup\":{\"name\":$(json_text "$BACKUP"),\"bytes\":$BACKUP_BYTES}"
+    fi
+
+    printf '%s\t%s\t%s}\n' "$(date +%s)" "$RUN" "$body" >> "$reports_file"
+    sync "$reports_file"
+    deliver_reports
+}
+
+while_reporting() {
+    local parent=$$ reporter status=0
+
+    (
+        while sleep "$report_again_seconds" && kill -0 "$parent" 2>/dev/null; do
+            report running || true
+        done
+    ) >/dev/null 2>&1 &
+    reporter=$!
+    "$@" || status=$?
+    kill "$reporter" 2>/dev/null || true
+    wait "$reporter" 2>/dev/null || true
+
+    return "$status"
+}
+
+save_state() {
+    local key
+
+    for key in RUN FROM TO STEP FROM_IMAGE TO_IMAGE OLD_IMAGE BACKUP BACKUP_BYTES REASON ATTEMPT; do
+        printf '%s=%s\n' "$key" "$(shorten "${!key}")"
+    done > "$state_file.partial"
+    sync "$state_file.partial"
+    mv "$state_file.partial" "$state_file"
+}
+
+go_to() {
+    STEP="$1"
+    save_state
+    report running
+}
+
+free_bytes() {
+    local folder="$1"
+
+    while [[ ! -d "$folder" ]]; do
+        folder="$(dirname "$folder")"
+    done
+
+    df --output=avail --block-size=1 "$folder" | tail -n 1 | tr -d ' '
+}
+
+image_folder() {
+    if if_quadlet; then
+        podman info --format '{{.Store.GraphRoot}}'
+    else
+        docker info --format '{{.DockerRootDir}}'
+    fi
+}
+
+needs_space() {
+    local free
+    free="$(free_bytes "$1")"
+
+    if (( free < $2 )); then
+        fail "$3 needs $(( $2 / 1000000 )) MB and has $(( free / 1000000 )) MB."
+    fi
+}
+
+database_bytes() {
+    whole_number "$(in_role database psql --username monitor --dbname monitor --tuples-only --no-align \
+        --command 'select pg_database_size(current_database())' < /dev/null)"
+}
+
+image_id() {
+    images image inspect --format '{{.Id}}' "$1" 2>/dev/null | sed 's/^sha256://'
+}
+
+image_version() {
+    images image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null
+}
+
+image_digest() {
+    if if_quadlet; then
+        podman image inspect --format '{{.Digest}}' "$1"
+    else
+        docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1" | sed -n 's/.*@//p' | head -n 1
+    fi
+}
+
+running_image() {
+    read_container web '{{.Image}}' | sed 's/^sha256://'
+}
+
+running_version() {
+    local version
+    version="$(in_role web printenv MONITOR_VERSION < /dev/null 2>/dev/null || image_version "$current" || true)"
+
+    if [[ "$version" =~ ^[A-Za-z0-9._]+$ ]]; then
+        say "$version"
+    else
+        say unknown
+    fi
+}
+
+is_newer() {
+    [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort --version-sort | tail -n 1)" == "$1" ]]
+}
+
+pull() {
+    local answer
+
+    if ! answer="$(images pull --quiet "$1" 2>&1)"; then
+        fail "The image cannot be pulled. $(tail -n 1 <<< "$answer")"
+    fi
+}
+
+describe_image() {
+    # shellcheck disable=SC2016
+    images run --rm --network none --read-only --cap-drop all --entrypoint php "$1" -r '
+        $file = "/app/release.json";
+        $release = is_file($file) ? json_decode((string) file_get_contents($file), true) : [];
+        echo json_encode([
+            "version" => getenv("MONITOR_VERSION"),
+            "digest" => $argv[1],
+            "notes" => $release["notes"] ?? null,
+            "publishedAt" => $release["publishedAt"] ?? null,
+        ], JSON_THROW_ON_ERROR);
+    ' "$2"
+}
+
+remove_unnamed_image() {
+    if [[ "$(images image inspect --format '{{len .RepoTags}}' "$1" 2>/dev/null)" == 0 ]]; then
+        images image rm "$1" >/dev/null 2>&1 || true
+    fi
+}
+
+check() {
+    local before after answer=''
+    before="$(image_id "$IMAGE" || true)"
+
+    if needs_space "$(image_folder)" "$image_bytes" 'The storage of images' && pull "$IMAGE"; then
+        answer="$(describe_image "$IMAGE" "$(image_digest "$IMAGE")")" || fail 'The new image does not start.' || true
+        after="$(image_id "$IMAGE")"
+
+        if [[ -n "$before" && "$before" != "$after" ]]; then
+            remove_unnamed_image "$before"
+        fi
+    fi
+
+    if [[ -z "$answer" ]]; then
+        ask_monitor monitor:update:available >/dev/null <<< "{\"error\":$(json_text "$REASON")}" || true
+
+        return 1
+    fi
+
+    say "The channel offers $(image_version "$IMAGE")."
+    ask_monitor monitor:update:available >/dev/null <<< "$answer" || say 'The monitor did not take the answer.' >&2
+}
+
+download() {
+    local source="$IMAGE" version
+    needs_space "$(image_folder)" "$image_bytes" 'The storage of images' || return 1
+    pull "$source" || return 1
+    version="$(image_version "$source")"
+
+    if [[ -n "$TO" && "$version" != "$TO" ]]; then
+        source="$repository:$TO"
+        pull "$source" || return 1
+        version="$(image_version "$source")"
+    fi
+
+    if [[ ! "$version" =~ $version_pattern || ( -n "$TO" && "$version" != "$TO" ) ]]; then
+        fail "The image says version ${version:-unknown} and not ${TO:-a released one}."
+
+        return 1
+    fi
+
+    if [[ "$FROM" =~ $version_pattern ]] && ! is_newer "$version" "$FROM"; then
+        fail "Version $version is not newer than $FROM."
+
+        return 1
+    fi
+
+    TO="$version"
+    TO_IMAGE="$(image_id "$source")"
+    images tag "$TO_IMAGE" "$candidate" || fail 'The new image cannot be tagged.'
+}
+
+prove_backup() {
+    in_role database pg_restore --list < "$1" > /dev/null || return 1
+    in_role database pg_restore --file /dev/null < "$1"
+}
+
+write_backup() {
+    local file="$1" expected
+    rm -f "${BACKUP_FOLDER:?}/${NAME:?}-"*.dump.partial
+    expected="$(database_bytes)" || { fail 'The database does not answer.'; return 1; }
+    needs_space "$BACKUP_FOLDER" "$(( expected + spare_bytes ))" 'The backup folder' || return 1
+
+    if ! in_role database pg_dump --username monitor --format custom monitor < /dev/null > "$file.partial"; then
+        fail 'The backup could not be written.'
+
+        return 1
+    fi
+
+    if ! sync "$file.partial" || ! prove_backup "$file.partial"; then
+        fail 'The backup cannot be read back.'
+
+        return 1
+    fi
+
+    mv "$file.partial" "$file"
+}
+
+list_backups() {
+    find "$BACKUP_FOLDER" -maxdepth 1 -type f -name "$NAME-*.dump" -printf '%f\n' | awk -F- '{print $(NF-1) "-" $NF "\t" $0}' | sort --reverse | cut -f 2
+}
+
+take_backup() {
+    local extra
+    BACKUP=''
+    write_backup "$BACKUP_FOLDER/$NAME-$FROM-$(date --utc +%Y%m%d-%H%M%S).dump" || return 1
+    BACKUP="$(list_backups | sed -n 1p)"
+    BACKUP_BYTES="$(stat --format %s "$BACKUP_FOLDER/$BACKUP")"
+
+    while read -r extra; do
+        rm -f "${BACKUP_FOLDER:?}/${extra:?}"
+    done < <(list_backups | tail -n "+$(( KEEPS_BACKUPS + 1 ))")
+}
+
+ask_web() {
+    images exec --interactive "$1" php <<'PHP'
+<?php
+$ask = static function (string $path, string $method = 'GET'): int {
+    $options = ['method' => $method, 'timeout' => 5, 'ignore_errors' => true, 'header' => "Accept: application/json\r\nContent-Type: application/json\r\nAuthorization: Bearer updater", 'content' => $method === 'POST' ? '{}' : ''];
+    @file_get_contents('http://127.0.0.1:8081'.$path, context: stream_context_create(['http' => $options]));
+    preg_match('/ (\d{3})/', http_get_last_response_headers()[0] ?? '', $status);
+
+    return (int) ($status[1] ?? 0);
+};
+
+if ($ask('/readyz') === 0) {
+    echo 'It does not answer.';
+    exit(2);
+}
+
+foreach ([['/readyz', 'GET', 200], ['/up', 'GET', 200], ['/', 'GET', 200], ['/api/v1/session', 'GET', 200], ['/api/agent-auth', 'POST', 401]] as [$path, $method, $expected]) {
+    $status = $ask($path, $method);
+
+    if ($status !== $expected) {
+        echo "{$path} answers {$status}.";
+        exit(3);
+    }
+}
+
+echo getenv('MONITOR_VERSION');
+PHP
+}
+
+wait_for_web() {
+    local container="$1" version="$2" answer='' status errors=0 ends
+    ends=$(( $(date +%s) + start_seconds ))
+
+    while (( $(date +%s) < ends )); do
+        status=0
+        answer="$(ask_web "$container" 2>/dev/null)" || status=$?
+
+        if [[ "$status" -eq 0 && "$answer" == "$version" ]]; then
+            return 0
+        fi
+
+        if [[ "$status" -eq 0 ]]; then
+            fail "Version $version should run and ${answer:-an unknown one} answers."
+
+            return 1
+        fi
+
+        if [[ "$status" -eq 3 ]] && (( ++errors >= errors_allowed )); then
+            break
+        fi
+
+        sleep 1
+    done
+
+    fail "Version $version does not work. ${answer:-It does not start.}"
+}
+
+answers_outside() {
+    local status address="$PORT"
+
+    if [[ "$address" != *:* ]]; then
+        address="127.0.0.1:$address"
+    fi
+
+    status="$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' "http://$address/up")" || true
+    [[ "$status" =~ ^[23] ]] || fail "The address $address answers ${status:-nothing}."
+}
+
+prepare() {
+    local answer
+    clear_tasks
+
+    if ! answer="$(run_migrations)"; then
+        fail "The database could not be prepared. $answer"
+
+        return 1
+    fi
+
+    say 'Trying the new version beside the running one'
+    start_trial || { fail 'The new version does not start beside the running one.'; return 1; }
+    wait_for_web "$trial" "$TO" || return 1
+
+    if ! images exec "$trial" php artisan schedule:list --no-ansi >/dev/null 2>&1; then
+        fail 'The commands of the new version do not work.'
+
+        return 1
+    fi
+
+    clear_tasks
+}
+
+switch() {
+    if [[ -z "$OLD_IMAGE" && "$(image_id "$previous" || true)" != "$FROM_IMAGE" ]]; then
+        OLD_IMAGE="$(image_id "$previous" || true)"
+        save_state
+    fi
+
+    images tag "$FROM_IMAGE" "$previous" || { fail 'The running image cannot be kept.'; return 1; }
+    images tag "$TO_IMAGE" "$current" || { fail 'The new image cannot be chosen.'; return 1; }
+    stop_role worker || true
+    start_role web || true
+}
+
+last_schedule() {
+    # shellcheck disable=SC2016
+    whole_number "$(in_role web php -r '
+        $report = json_decode((string) file_get_contents("http://127.0.0.1:8081/healthz", context: stream_context_create(["http" => ["ignore_errors" => true, "timeout" => 5]])), true);
+        echo (int) strtotime((string) ($report["checks"]["scheduler:lastRun"][0]["observedValue"] ?? ""));
+    ' < /dev/null 2>/dev/null)" || say 0
+}
+
+is_steady() {
+    [[ "$(read_container "$1" '{{.State.Running}}')" == true && "$(role_starts "$1")" == "$2" ]]
+}
+
+start_worker() {
+    local starts probe
+    start_role worker || { fail 'The worker does not start.'; return 1; }
+    starts="$(role_starts worker)"
+
+    for (( probe = 0; probe < settle_probes; probe++ )); do
+        sleep 2
+
+        if ! is_steady worker "$starts"; then
+            fail 'The worker ends right after its start.'
+
+            return 1
+        fi
+    done
+}
+
+start_scheduler() {
+    local second started ends
+    second=$(( 10#$(date +%S) ))
+
+    # skip no minute
+    if (( second < 3 || second > 40 )); then
+        sleep $(( (63 - second) % 60 ))
+    fi
+
+    started="$(date +%s)"
+    start_role scheduler || { fail 'The scheduler does not start.'; return 1; }
+    ends=$(( started + 150 ))
+
+    while (( $(date +%s) < ends )); do
+        if (( $(last_schedule) >= started )); then
+            return 0
+        fi
+
+        sleep 3
+    done
+
+    fail 'The scheduler does not run.'
+}
+
+verify() {
+    if [[ "$(running_image)" != "$TO_IMAGE" ]]; then
+        start_role web || true
+    fi
+
+    wait_for_web "$(container_of web)" "$TO" || return 1
+    answers_outside || return 1
+    say "Version $TO serves"
+    start_worker || return 1
+    start_scheduler || return 1
+    wait_for_web "$(container_of web)" "$TO"
+}
+
+go_back() {
+    local reason="$REASON"
+    say "Going back to $FROM"
+    images tag "$FROM_IMAGE" "$current" || return 1
+    stop_role worker || true
+    start_role web || true
+    wait_for_web "$(container_of web)" "$FROM" || { REASON="$reason $REASON"; return 1; }
+    start_role worker || true
+    start_role scheduler || true
+    REASON="$reason"
+
+    if [[ -n "$OLD_IMAGE" ]]; then
+        images tag "$OLD_IMAGE" "$previous" || true
+    fi
+}
+
+finish() {
+    local status="$1"
+
+    if [[ "$status" == succeeded ]]; then
+        REASON=''
+    fi
+
+    report "$status"
+    clear_tasks
+    images image rm "$candidate" >/dev/null 2>&1 || true
+
+    if [[ "$status" == succeeded && -n "$OLD_IMAGE" ]]; then
+        remove_unnamed_image "$OLD_IMAGE"
+    fi
+
+    rm -f "$state_file"
+    say "The update from $FROM to ${TO:-the newest version} $status. $REASON"
+}
+
+work() {
+    while true; do
+        say "Step $STEP"
+
+        case "$STEP" in
+            download)
+                while_reporting download || { finish failed; return 1; }
+                go_to backup
+                ;;
+            backup)
+                while_reporting take_backup || { finish failed; return 1; }
+                go_to prepare
+                ;;
+            prepare)
+                while_reporting prepare || { finish failed; return 1; }
+                go_to switch
+                ;;
+            switch)
+                if switch; then
+                    go_to verify
+                else
+                    go_to return
+                fi
+                ;;
+            verify)
+                if verify; then
+                    finish succeeded
+                    renew_itself
+
+                    return 0
+                fi
+
+                go_to return
+                ;;
+            return)
+                if go_back; then
+                    finish returned
+                elif (( ATTEMPT < most_attempts )); then
+                    say 'The former version does not answer yet, the next run tries again' >&2
+                    save_state
+                else
+                    finish failed
+                fi
+
+                return 1
+                ;;
+            *)
+                rm -f "$state_file"
+                stop_with 'The saved state cannot be read.'
+                ;;
+        esac
+    done
+}
+
+resume() {
+    read_values "$state_file" 'RUN FROM TO STEP FROM_IMAGE TO_IMAGE OLD_IMAGE BACKUP BACKUP_BYTES REASON ATTEMPT'
+    ATTEMPT=$(( ATTEMPT + 1 ))
+    save_state
+    say "Attempt $ATTEMPT of an update that stopped at $STEP"
+
+    if (( ATTEMPT > most_attempts )); then
+        case "$STEP" in
+            download | backup | prepare)
+                REASON='The update was interrupted several times. Nothing was switched.'
+                finish failed
+
+                return 1
+                ;;
+            switch | verify)
+                REASON='The update was interrupted several times.'
+                ATTEMPT=1
+                go_to return
+                ;;
+        esac
+    fi
+
+    if [[ "$STEP" =~ ^(backup|prepare|switch|verify)$ && "$(image_id "$TO_IMAGE" || true)" != "$TO_IMAGE" ]]; then
+        if [[ "$STEP" == backup || "$STEP" == prepare ]]; then
+            go_to download
+        else
+            REASON='The new image is gone.'
+            go_to return
+        fi
+    fi
+
+    work
+}
+
+update() {
+    TO="$1"
+    RUN="$2"
+    FROM="$(running_version)"
+    FROM_IMAGE="$(running_image)" || stop_with 'The monitor does not run, so there is nothing to update.'
+
+    if [[ -z "$TO" && ! "$FROM" =~ $version_pattern ]]; then
+        stop_with "The running version is $FROM. Name the version to install."
+    fi
+
+    say "Updating from $FROM"
+    go_to download
+    work
+}
+
+renew_itself() {
+    local own fresh
+    own="$(readlink -f "$0")"
+    fresh="$own.fresh"
+
+    if [[ ! -w "$(dirname "$own")" ]]; then
+        return 0
+    fi
+
+    if images run --rm --network none --read-only --cap-drop all --entrypoint cat "$current" \
+        /usr/local/lib/monitor/updater/monitor-updater > "$fresh" 2>/dev/null \
+        && bash -n "$fresh" && ! cmp --silent "$fresh" "$own"; then
+        chmod 0755 "$fresh"
+        mv "$fresh" "$own"
+        say 'This program was renewed for the next run'
+    fi
+
+    rm -f "$fresh"
+}
+
+run() {
+    local order version run keeps
+
+    if [[ -s "$state_file" ]]; then
+        resume
+
+        return
+    fi
+
+    deliver_reports
+
+    if ! order="$(ask_monitor monitor:update:poll "--engine=$ENGINE" "--updater-version=$updater_version" < /dev/null)"; then
+        stop_with 'The monitor does not answer.'
+    fi
+
+    keeps="$(json_value "$order" keepsBackups)"
+
+    if [[ "$keeps" =~ ^[1-9][0-9]?$ ]]; then
+        KEEPS_BACKUPS="$keeps"
+    fi
+
+    case "$(json_value "$order" action)" in
+        none)
+            ;;
+        check)
+            check
+            ;;
+        install)
+            version="$(json_value "$order" version)"
+            run="$(json_value "$order" runId)"
+            [[ "$version" =~ $version_pattern && "$run" =~ ^[0-9]+$ ]] || stop_with 'The order of the monitor cannot be read.'
+
+            if [[ "$(cat "$held_file" 2>/dev/null)" == "$version" ]]; then
+                RUN="$run" STEP=download
+                REASON="Version $version was taken back by hand. Run monitor-updater update $version on the host to install it."
+                report failed
+
+                return 1
+            fi
+
+            update "$version" "$run"
+            ;;
+        *)
+            stop_with 'The order of the monitor cannot be read.'
+            ;;
+    esac
+}
+
+back() {
+    TO_IMAGE="$(running_image)" || stop_with 'The monitor does not run.'
+    FROM_IMAGE="$(image_id "$previous")" || stop_with 'There is no previous image.'
+    [[ "$TO_IMAGE" != "$FROM_IMAGE" ]] || stop_with 'The previous image runs already.'
+    TO="$(running_version)"
+    FROM="$(image_version "$previous")"
+    STEP=return REASON='Taken back by hand.'
+    say "$TO" > "$held_file"
+    images tag "$TO_IMAGE" "$previous"
+    save_state
+    work || [[ ! -s "$state_file" ]]
+}
+
+restore() {
+    local file="$1" fresh kept status=0
+    [[ -r "$file" ]] || stop_with "The backup $file cannot be read."
+    prove_backup "$file" || stop_with 'The backup is damaged. Nothing was changed.'
+    fresh="monitor_restore_$(date +%s)"
+    kept="monitor_before_$(date --utc +%Y%m%d_%H%M%S)"
+    in_role database createdb --username monitor "$fresh" < /dev/null
+
+    if ! in_role database pg_restore --username monitor --dbname "$fresh" --no-owner --exit-on-error --single-transaction < "$file"; then
+        in_role database dropdb --username monitor "$fresh" < /dev/null
+        stop_with 'The backup cannot be restored. Nothing was changed.'
+    fi
+
+    say 'Stopping the monitor for the exchange'
+    close_door
+    stop_role scheduler
+    stop_role worker
+    stop_role web
+    in_role database psql --username monitor --dbname postgres --set ON_ERROR_STOP=1 --single-transaction --quiet --output /dev/null --file - <<SQL || status=$?
+select pg_terminate_backend(pid) from pg_stat_activity where datname in ('monitor', '$fresh') and pid <> pg_backend_pid();
+alter database monitor rename to $kept;
+alter database $fresh rename to monitor;
+SQL
+    start_role web
+    start_role worker
+    start_role scheduler
+    wait_for_web "$(container_of web)" "$(image_version "$current")"
+
+    if [[ "$status" -ne 0 ]]; then
+        stop_with "The database could not be exchanged, so the former one stays. The restored one is $fresh."
+    fi
+
+    say "Done. The former database is kept as $kept. Remove it with dropdb when nothing is missing."
+}
+
+status() {
+    say "Running    $(running_version)"
+    say "Previous   $(image_version "$previous" || say none)"
+
+    if [[ -s "$state_file" ]]; then
+        read_values "$state_file" 'FROM TO STEP ATTEMPT'
+        say "Open       from $FROM to ${TO:-the newest version}, step $STEP, attempt $ATTEMPT"
+    fi
+
+    say "Backups    $BACKUP_FOLDER"
+    list_backups | sed 's/^/           /'
+}
+
+need_no_open_run() {
+    if [[ -s "$state_file" ]]; then
+        stop_with 'An update is open. monitor-updater run finishes it.'
+    fi
+}
+
+main() {
+    local command="${1:-help}"
+
+    case "$command" in
+        version)
+            say "$updater_version"
+
+            return
+            ;;
+        run | check | update | back | restore | status)
+            ;;
+        *)
+            usage
+
+            return
+            ;;
+    esac
+
+    read_config
+
+    if [[ "$command" != status && "${MONITOR_UPDATER_LOCKED:-}" != yes ]]; then
+        exec env MONITOR_UPDATER_LOCKED=yes flock --close --nonblock --conflict-exit-code "$busy" "$STATE_FOLDER/lock" "$BASH" "$0" "$@"
+    fi
+
+    case "$command" in
+        run | check | status)
+            "$command"
+            ;;
+        update)
+            need_no_open_run
+            [[ -z "${2:-}" || "$2" =~ $version_pattern ]] || stop_with 'A version looks like 1.2.3.'
+            rm -f "$held_file"
+            update "${2:-}" ''
+            ;;
+        back)
+            need_no_open_run
+            back
+            ;;
+        restore)
+            need_no_open_run
+            [[ -n "${2:-}" ]] || stop_with 'Name the file of the backup.'
+            restore "$2"
+            ;;
+    esac
+}
+
+main "$@"
+exit

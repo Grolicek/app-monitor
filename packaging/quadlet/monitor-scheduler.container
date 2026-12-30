@@ -4,7 +4,8 @@ Requires=monitor-database.service
 After=monitor-database.service
 
 [Container]
-Image=localhost/monitor-server:latest
+Image=localhost/monitor-server:current
+Pull=never
 ContainerName=monitor-scheduler
 Exec=scheduler
 Network=monitor.network

@@ -2,7 +2,7 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 
 const compress = promisify(gzip)
-const REQUEST_TIMEOUT_MS = 5000
+const REQUEST_TIMEOUT_MS = 15_000
 const STATUSES_ABOUT_CONTENT = new Set([400, 413, 422])
 const ESCAPED_BACKSLASH_OR_HALF_CHARACTER = /\\(?:\\|ud[89a-f][0-9a-f]{2})/g
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -18,7 +18,7 @@ export class Transport {
         this.#token = token
     }
 
-    async send(path: string, body: unknown): Promise<Outcome> {
+    async send(path: string, body: unknown, key?: string): Promise<Outcome> {
         let text: string
         let response: Response
 
@@ -36,6 +36,7 @@ export class Transport {
                     'Content-Type': 'application/json',
                     'Content-Encoding': 'gzip',
                     'Accept': 'application/json',
+                    ...(key === undefined ? {} : { 'Idempotency-Key': key }),
                 },
                 body: new Uint8Array(await compress(text)),
                 redirect: 'error',

@@ -14,6 +14,11 @@ enum ServerAnswer
     case Failing;
     case NotTheMonitor;
 
+    public function isTemporary(): bool
+    {
+        return in_array($this, [self::Unreachable, self::TooManyRequests, self::Failing], true);
+    }
+
     public function explanation(): string
     {
         return match ($this) {

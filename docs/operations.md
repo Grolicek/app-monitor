@@ -62,6 +62,49 @@ curl -H "Authorization: Bearer $MONITOR_HEALTH_TOKEN" https://monitor.example.co
 
 A request that carries a header such as `X-Forwarded-For` counts as foreign even when it comes from the same host. A reverse proxy on the same host therefore has to set that header, as every common one does by default or in its usual configuration.
 
+## Updates
+
+The page Updates under System shows the version, the one on offer and the last runs. It needs the updater of [the installation guide](install.md#update). While the updater has not asked for 5 minutes, the page says so and offers nothing.
+
+A look for a new version already pulls the image, so an installation later starts quickly.
+
+| Step | What happens | When it fails |
+|---|---|---|
+| Download | Checks the free space, pulls the image, reads its version and refuses one that is not newer | Nothing changed |
+| Backup | Writes a dump of the database for the owner only and reads all of it back | Nothing changed |
+| Prepare | Runs the migrations with the new image, then starts it beside the running one without an address and asks it for five pages | The version in use keeps running |
+| Switch | Stops the worker, restarts the web role with the new image | The updater goes back |
+| Verify | Asks the same pages again, from outside as well, starts the worker, starts the scheduler and waits for its first run | The updater goes back |
+
+A run that failed before the switch says failed. A run that went back says returned. Neither version is installed automatically a second time, and a person can still try it again. An error of the new version that none of these questions touches stays unnoticed, and then `monitor-updater back` helps.
+
+The former image waits as `localhost/monitor-server:previous`. A way back only exchanges the image. The database stays as it is, because each version works with the database of the next one, so nothing collected in the meantime is lost. `podman image prune --all` and `docker image prune --all` remove that image, so leave them out of scheduled jobs.
+
+When the updater or the host stops in the middle, the next run goes on at the same step. After three interruptions it gives up before the switch and goes back after it. Reports that cannot be delivered wait on the host for up to a day.
+
+After a success the updater takes its own new version out of the image for the next run. Whoever can publish at the address in `IMAGE` can therefore run programs as the user of the updater, so protect that address like the host itself.
+
+The updater writes to the journal, or to the file of the cron line.
+
+```sh
+journalctl --user --unit monitor-updater
+```
+
+### What senders notice
+
+The web role is away for one to four seconds, once in an update and once more when it goes back.
+
+| Sender | With Podman and its socket | With Docker Compose |
+|---|---|---|
+| Agent | Keeps its records and sends them again | The same |
+| Laravel extension | Sends through the agent. `monitor:deploy` tries for half a minute | The same |
+| Node extension | Keeps its events and sends them again with the same key | The same |
+| Other senders | The request waits and is answered | The connection is refused, so the sender has to repeat |
+
+With Docker Compose let your own scripts repeat, for example with `curl --retry 5 --retry-all-errors`. A script that repeats events should send an `Idempotency-Key` header with one value for each batch, because an answer can get lost after the events were stored.
+
+An error of the new version is a different matter. When it answers with errors in the seconds after the switch, only senders that repeat keep their data. The trial beside the running version exists to find such a version earlier.
+
 ## Test of mail
 
 This command sends one message with the mailer in use and explains a failure in one sentence. `--mailer=smtp` or `--mailer=graph` tests another one.
@@ -105,7 +148,7 @@ Two installations in different places can take the role of the outside service f
 2. On the host of B send a heartbeat to A every minute, but only while B is healthy. A cron entry is enough, and it does not depend on the scheduler of B.
 
 ```sh
-* * * * * curl -fsS -o /dev/null http://127.0.0.1:8000/healthz && curl -fsS -o /dev/null -X POST -H "Authorization: Bearer TOKEN_FROM_A" -H "Content-Type: application/json" -d '{"service":"Monitor B","kind":"application","expectedEverySeconds":60}' https://monitor-a.example.com/api/v1/ingest/heartbeat
+* * * * * curl -fsS -o /dev/null http://127.0.0.1:8000/healthz && curl -fsS --retry 5 --retry-all-errors -o /dev/null -X POST -H "Authorization: Bearer TOKEN_FROM_A" -H "Content-Type: application/json" -d '{"service":"Monitor B","kind":"application","expectedEverySeconds":60}' https://monitor-a.example.com/api/v1/ingest/heartbeat
 ```
 
 3. Turn off observe mode of that project in A, so that A sends a notification when the heartbeats stop.

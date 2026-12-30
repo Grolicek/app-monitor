@@ -23,6 +23,19 @@ derive_address() {
     fi
 }
 
+choose_entrance() {
+    if [[ "${LISTEN_FDS:-0}" -eq 0 ]]; then
+        export MONITOR_ENTRANCE=port
+    elif [[ -z "${MONITOR_DOMAIN:-}" ]]; then
+        export MONITOR_ENTRANCE=socket
+    elif [[ "$LISTEN_FDS" -ge 2 ]]; then
+        export MONITOR_ENTRANCE=socket-domain
+    else
+        echo "MONITOR_DOMAIN needs a second ListenStream in monitor-web.socket. docs/install.md shows it." >&2
+        exit 78
+    fi
+}
+
 derive_live_keys() {
     read -r MONITOR_LIVE_PUBLISHER_KEY MONITOR_LIVE_SUBSCRIBER_KEY < <(php "$library/live-keys.php")
     export MONITOR_LIVE_PUBLISHER_KEY MONITOR_LIVE_SUBSCRIBER_KEY
@@ -40,6 +53,7 @@ prepare() {
 case "${1:-web}" in
     web)
         prepare
+        choose_entrance
         derive_live_keys
         exec frankenphp run --config /etc/caddy/Caddyfile
         ;;

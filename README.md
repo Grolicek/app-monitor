@@ -32,6 +32,8 @@ docker compose up --detach --wait
 
 Open `http://localhost:8080` on that host. [The installation guide](docs/install.md) leads to the first alert in about ten minutes and covers TLS, Podman, updates and backups.
 
+Releases are published as `ghcr.io/grolicek/app-monitor-server` and `ghcr.io/grolicek/app-monitor-agent`. The guide writes this path as `ghcr.io/OWNER/REPOSITORY`.
+
 The project is young and its name is a working title.
 
 ## Documentation
@@ -41,6 +43,7 @@ The project is young and its name is a working title.
 | [Installation](docs/install.md) | Install, connect applications, update, back up, restore |
 | [Operations](docs/operations.md) | Notice when the monitor itself is in trouble |
 | [Directory](docs/directory.md) | Sign in through Active Directory or LDAP |
+| [Languages](docs/languages.md) | Which ones there are and how to add one |
 | [Agent](docs/agent.md) | The small program beside your applications |
 | [Zabbix](docs/zabbix.md) | The export and its templates |
 | [Extensions](extensions/README.md) | Laravel and Node |
@@ -57,6 +60,8 @@ The project is young and its name is a working title.
 | `packaging/` | Container files, systemd units and the end to end proof |
 
 `node packaging/e2e/run.mjs` builds the images and proves the whole chain with real clocks in about 20 minutes. It needs Podman and Node 24.
+
+`node packaging/e2e/update.mjs` proves that an update loses no record, in about five minutes. It needs a user session of systemd as well. The option `--interruptions` kills the updater in every step, and `--failures` breaks the registry, the disk, the dump, the migration, the new version and the host.
 
 ## Licence
 

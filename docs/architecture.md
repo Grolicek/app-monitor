@@ -27,6 +27,7 @@ Each module has one service provider, its routes in a `routes.php` beside it and
 | Folder | Content |
 |---|---|
 | `agent/` | The Rust agent, which forwards records and reads health reports |
+| `packaging/updater` | The program that updates an installation from its host |
 | `extensions/laravel` | The Composer package for Laravel applications |
 | `extensions/node` | The npm package for Node services |
 
@@ -58,6 +59,30 @@ A failing hub costs at most half a second and is then left alone for ten seconds
 | From sending an event to the signal in the stream | 45 ms |
 | From a heartbeat to the changed row in a browser | 140 to 280 ms, up to 1.4 s when the signal is held back |
 | Memory of 200 open streams | 13 MB |
+
+## Updates
+
+The parts are divided so that the web server never controls containers.
+
+| Part | Task |
+|---|---|
+| `app/Modules/Updates` | Decides what is wanted, keeps the runs and shows them |
+| `packaging/updater/monitor-updater` | Runs on the host, asks through a command in the web container and does the work |
+
+The version has one source, the git tag. The release passes it to the build as `VERSION`, which sets `MONITOR_VERSION` and the labels of the image. `packaging/release.mjs` turns the section of `CHANGELOG.md` into `/app/release.json`, where the updater reads the notes.
+
+### Rule for migrations
+
+The version before has to work on the database of the version after it. The migrations run while the old version still serves, and a way back exchanges only the image. This rule keeps the data, and a release that breaks it can lose some.
+
+- A release adds tables, nullable columns, columns with a default and indexes.
+- A release stops using a column first. The release after it may remove the column.
+- A rename is a new column, a copy and a removal one release later.
+- A new constraint has to accept every row that the version before writes.
+- A new job class or a changed constructor is a change of the same kind, because jobs of one version can meet the worker of the other.
+- An index on a large table is created with `concurrently`, outside a transaction, and drops its own remains first.
+
+A migration waits at most 10 seconds for a lock and tries six times, so a busy table is never blocked for long. `packaging/e2e/update.mjs` runs version 1 on the database of version 2.
 
 ## Adding a module
 

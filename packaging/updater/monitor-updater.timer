@@ -1,0 +1,9 @@
+[Unit]
+Description=Ask the monitor every minute whether an update is wanted
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

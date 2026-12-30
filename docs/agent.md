@@ -37,6 +37,7 @@ The official Laravel package sends to `127.0.0.1:2407` by default, so the applic
 | `server` | required | Address of the monitor, a path prefix is allowed |
 | `ca_file` | none | PEM file with extra trusted authorities. The public authorities are built in |
 | `host` | name of the machine | Name of this host, best set in a container |
+| `state_folder` | none | Folder for records that could not be sent before a stop. It should belong to one agent |
 | `log` | `info` | `error`, `warning`, `info` or `debug` |
 | `relay.enabled` | `true` | Turns the local socket off for a host with services only |
 | `relay.listen` | `127.0.0.1:2407` | Local address for applications |
@@ -67,6 +68,7 @@ These variables win over the file.
 |---|---|
 | `MONITOR_SERVER`, `MONITOR_CA_FILE`, `MONITOR_HOST`, `MONITOR_LOG` | the key with the same name |
 | `MONITOR_LISTEN` | `relay.listen` |
+| `MONITOR_STATE_FOLDER` | `state_folder` |
 | `MONITOR_TOKEN` or `MONITOR_TOKEN_FILE` | adds one application |
 | `MONITOR_APPLICATION` | name of that application, `application` by default |
 
@@ -89,6 +91,8 @@ A batch aside is dropped with one line in the log after five more failures while
 When the buffer is full, the oldest batch of the application that uses the most memory is dropped. The next heartbeat reports the number of lost messages as a warning.
 
 A batch is sent again when the answer is lost, so a batch can arrive twice. Records in memory are lost when the process is killed. On SIGTERM the agent finishes open messages for up to one second and sends the rest for up to five seconds.
+
+With `state_folder` it then writes what is left to files that only its user can read, and the next start sends them first. The folder takes no more than `relay.buffer_megabytes`. A file stays until its batch is delivered or dropped. Both units and the Compose file set the folder. When it cannot be used, the agent says so and works without it.
 
 ## Health reports
 
@@ -114,12 +118,31 @@ The image holds only the static program and runs as user 65532. Pass `--format d
 
 | File | Use |
 |---|---|
+| `packaging/monitor-agent.socket` | The local address, which systemd keeps open for both units |
 | `packaging/monitor-agent.container` | Quadlet unit with a read only root and a container secret |
 | `packaging/monitor-agent.service` | systemd unit for the plain program |
 
-In a container `127.0.0.1` is the container itself. The Quadlet unit uses the network of the host for that reason. In a private container network set `relay.listen` to `0.0.0.0:2407` and publish no port. Tokens reach the units as files, so `token_file` is `/run/secrets/shop-token` with Quadlet and `/run/credentials/monitor-agent.service/shop-token` with systemd.
+In a container `127.0.0.1` is the container itself. The Quadlet unit uses the network of the host for that reason. In a private container network set `relay.listen` to `0.0.0.0:2407` and publish no port. The Compose file keeps the records in a volume, and there the socket refuses for a moment during a restart.
+
+Tokens reach the units as files, so `token_file` is `/run/secrets/shop-token` with Quadlet and `/run/credentials/monitor-agent.service/shop-token` with systemd.
+
+Both units need `monitor-agent.socket` in the folder for systemd units. systemd owns the address, so messages wait while the agent restarts and none is refused. `relay.listen` has to name the same address, because `status` asks there.
 
 Without tokens in it, the configuration file may be readable by everyone. The user of the container or unit must be able to read it.
+
+## Updates
+
+The Quadlet unit follows the tag `stable` of the published image. Put the address of the repository into it and turn on the timer of Podman.
+
+```sh
+sed -i 's|ghcr.io/OWNER/REPOSITORY|ghcr.io/your-account/your-repository|' ~/.config/containers/systemd/monitor-agent.container
+systemctl --user daemon-reload
+systemctl --user enable --now monitor-agent.socket podman-auto-update.timer
+```
+
+Podman restarts the agent with the new image and waits until it is healthy. When it is not, Podman goes back to the former image on its own. For an image you build yourself, name it in `Image` and remove the line `AutoUpdate`.
+
+The plain program has no updates of its own. Replace the file and restart the unit.
 
 ## Development
 

@@ -1,14 +1,14 @@
 [Unit]
 Description=Web server of the monitor
-Requires=monitor-database.service
-After=monitor-database.service
+Requires=monitor-database.service monitor-web.socket
+After=monitor-database.service monitor-web.socket
 
 [Container]
-Image=localhost/monitor-server:latest
+Image=localhost/monitor-server:current
+Pull=never
 ContainerName=monitor-web
 Exec=web
 Network=monitor.network
-PublishPort=127.0.0.1:8080:8080
 Volume=monitor-certificates.volume:/data
 EnvironmentFile=%h/.config/monitor/server.env
 Environment=DB_HOST=monitor-database

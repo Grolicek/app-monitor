@@ -1,7 +1,7 @@
 name: monitor
 
 x-server: &server
-  image: ${MONITOR_IMAGE:-localhost/monitor-server:latest}
+  image: ${MONITOR_IMAGE:-localhost/monitor-server:current}
   build:
     context: .
     dockerfile: Containerfile
@@ -80,6 +80,9 @@ services:
       MONITOR_SERVER: ${MONITOR_AGENT_SERVER:-http://127.0.0.1:8080}
       MONITOR_TOKEN: ${MONITOR_AGENT_TOKEN:-}
       MONITOR_HOST: ${MONITOR_AGENT_HOST:-}
+      MONITOR_STATE_FOLDER: /state
+    volumes:
+      - agent:/state
     restart: unless-stopped
     read_only: true
     cap_drop:
@@ -90,3 +93,4 @@ services:
 volumes:
   database:
   certificates:
+  agent:

@@ -1,0 +1,9 @@
+http:// {
+	bind fd/3
+	redir https://{$MONITOR_DOMAIN}{uri} 308
+}
+
+{$MONITOR_DOMAIN:monitor.invalid} {
+	bind fd/4
+	import application
+}

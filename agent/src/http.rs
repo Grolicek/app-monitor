@@ -1,6 +1,6 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
 
 use bytes::{Bytes, BytesMut};
@@ -24,8 +24,10 @@ use crate::retry::parse_retry_after;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const HEAD_BUFFER_BYTES: usize = 32 * 1024;
-const USER_AGENT_VALUE: HeaderValue =
-    HeaderValue::from_static(concat!("monitor-agent/", env!("CARGO_PKG_VERSION")));
+static USER_AGENT_VALUE: LazyLock<HeaderValue> = LazyLock::new(|| {
+    HeaderValue::from_str(&format!("monitor-agent/{}", crate::VERSION))
+        .unwrap_or(HeaderValue::from_static("monitor-agent"))
+});
 
 /// An HTTP address checked once, so a request cannot fail on its form.
 #[derive(Clone, Debug)]
@@ -299,7 +301,7 @@ fn build_request(outgoing: Outgoing<'_>) -> Result<Request<Full<Bytes>>, Failure
     let headers = request.headers_mut();
     *headers = outgoing.headers;
     headers.insert(HOST, outgoing.address.authority.clone());
-    headers.insert(USER_AGENT, USER_AGENT_VALUE);
+    headers.insert(USER_AGENT, USER_AGENT_VALUE.clone());
     headers.insert(
         HeaderName::from_static("connection"),
         HeaderValue::from_static("close"),

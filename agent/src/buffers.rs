@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -8,6 +9,8 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use tokio::sync::Notify;
 use tokio::time::Instant;
+
+use crate::state::Stored;
 
 pub const BATCH_BYTES: usize = 6_000_000;
 
@@ -29,6 +32,7 @@ pub struct Batch {
     failures_beside_deliveries: u32,
     deliveries_seen: u64,
     aside_until: Option<Instant>,
+    file: Option<PathBuf>,
 }
 
 impl Batch {
@@ -41,6 +45,17 @@ impl Batch {
             failures_beside_deliveries: 0,
             deliveries_seen: 0,
             aside_until: None,
+            file: None,
+        }
+    }
+
+    pub fn is_on_disk(&self) -> bool {
+        self.file.is_some()
+    }
+
+    fn leave_disk(&self) {
+        if let Some(file) = &self.file {
+            let _ = std::fs::remove_file(file);
         }
     }
 
@@ -168,7 +183,10 @@ impl Queue {
             .iter()
             .position(|batch| Some(batch.id) != self.sending);
         let messages = match oldest_waiting.and_then(|index| self.sealed.remove(index)) {
-            Some(batch) => batch.messages,
+            Some(batch) => {
+                batch.leave_disk();
+                batch.messages
+            }
             None => self.open.take()?.messages,
         };
         self.lost_messages += messages;
@@ -180,7 +198,7 @@ impl Queue {
         self.sending = None;
         let index = self.sealed.iter().position(|batch| batch.id == id)?;
 
-        self.sealed.remove(index)
+        self.sealed.remove(index).inspect(Batch::leave_disk)
     }
 
     fn end_of_first_pause(&self) -> Option<Instant> {
@@ -352,6 +370,33 @@ impl Buffers {
         self.lock()
             .get_mut(application)
             .map_or(Ok(()), Queue::seal_open)
+    }
+
+    /// Puts batches of an earlier run in front and returns how many messages had to go.
+    pub fn restore(&self, application: usize, stored: Vec<Stored>) -> u64 {
+        let mut queues = self.lock();
+        let Some(queue) = queues.get_mut(application) else {
+            return 0;
+        };
+
+        for stored in stored {
+            let mut batch = Batch::new(queue.next_id, stored.body, stored.messages);
+            batch.file = Some(stored.file);
+            queue.next_id += 1;
+            queue.sealed.push_back(batch);
+        }
+
+        self.enforce_limit(&mut queues)
+    }
+
+    /// Everything that waits, sealed and in order.
+    pub fn leftovers(&self, application: usize) -> Vec<Batch> {
+        let _ = self.seal(application);
+
+        self.lock()
+            .get(application)
+            .map(|queue| queue.sealed.iter().cloned().collect())
+            .unwrap_or_default()
     }
 
     pub fn waiting_messages(&self) -> u64 {

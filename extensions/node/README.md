@@ -33,7 +33,7 @@ process.once('SIGTERM', async () => {
 })
 ```
 
-Nothing is sent while the token is empty. Events leave every five seconds in one compressed request. While the monitor is away, the newest 1000 of them wait in memory. Call `close` before the service ends to send the rest.
+Nothing is sent while the token is empty. Events leave every five seconds in one compressed request. While the monitor is away, the newest 1000 of them wait in memory. A request that got no answer is sent again with the same `Idempotency-Key`, so the monitor stores its events once. Call `close` before the service ends to send the rest.
 
 ## Options
 

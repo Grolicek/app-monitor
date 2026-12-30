@@ -6,3 +6,4 @@
 node_modules/
 vendor/
 target/
+/release.json

@@ -88,7 +88,7 @@ fn parse_arguments(
 fn execute(arguments: Arguments) -> Result<ExitCode, String> {
     match arguments.command {
         Command::Version => {
-            print(concat!("monitor-agent ", env!("CARGO_PKG_VERSION"), "\n"));
+            print(&format!("monitor-agent {}\n", monitor_agent::VERSION));
             return Ok(ExitCode::SUCCESS);
         }
         Command::Help => {

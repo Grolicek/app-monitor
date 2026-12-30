@@ -1,8 +1,10 @@
 use std::future::Future;
 use std::net::SocketAddr;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use listenfd::ListenFd;
 use tokio::net::{TcpListener, TcpSocket};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -15,7 +17,9 @@ use crate::http::Client;
 use crate::log;
 use crate::probe::{send_heartbeats, watch_service};
 use crate::relay::Relay;
+use crate::secret::TokenHash;
 use crate::sender::Sender;
+use crate::state::State;
 
 const LISTEN_BACKLOG: u32 = 1024;
 const READING_GRACE: Duration = Duration::from_secs(1);
@@ -33,6 +37,7 @@ pub struct Agent {
     apis: Vec<Arc<Api>>,
     buffers: Arc<Buffers>,
     local: Option<LocalRelay>,
+    state: Option<State>,
 }
 
 impl Agent {
@@ -49,6 +54,12 @@ impl Agent {
             BATCH_BYTES,
             batch_age,
         ));
+        let state = config.state_folder.as_deref().and_then(open_state);
+
+        if let Some(state) = &state {
+            take_over(state, &config, &buffers, buffer_bytes);
+        }
+
         let local = match &config.relay {
             Some(relay) => Some(open_relay(relay, &config, buffers.clone())?),
             None => None,
@@ -60,6 +71,7 @@ impl Agent {
             apis,
             buffers,
             local,
+            state,
         })
     }
 
@@ -69,6 +81,7 @@ impl Agent {
 
     pub async fn run(self, shutdown: impl Future<Output = ()>) {
         self.announce();
+        let token_hashes = token_hashes(&self.config);
 
         let (stop_sending, sending_stopped) = watch::channel(false);
         let mut background = JoinSet::new();
@@ -118,7 +131,10 @@ impl Agent {
         let _ = stop_sending.send(true);
         let finishing = async { while senders.join_next().await.is_some() {} };
         let _ = timeout(SENDING_GRACE, finishing).await;
-        report_leftovers(self.buffers.waiting_messages());
+        let kept = self.state.map_or(0, |state| {
+            keep_leftovers(&state, &token_hashes, &self.buffers)
+        });
+        report_leftovers(self.buffers.waiting_messages(), kept);
     }
 
     fn announce(&self) {
@@ -129,7 +145,7 @@ impl Agent {
 
         log::info(format_args!(
             "Version {} started {relay}, applications: {}, services: {}",
-            env!("CARGO_PKG_VERSION"),
+            crate::VERSION,
             self.config.applications.len(),
             self.config.services.len()
         ));
@@ -160,23 +176,21 @@ fn open_relay(
     config: &Config,
     buffers: Arc<Buffers>,
 ) -> Result<LocalRelay, String> {
-    let listener = listen(relay.listen).map_err(|error| {
+    let listener = match inherited_listener()? {
+        Some(listener) => Ok(listener),
+        None => listen(relay.listen),
+    }
+    .map_err(|error| {
         format!(
             "The address {} cannot be used, {}",
             relay.listen,
             error.kind()
         )
     })?;
-    let token_hashes = config
-        .applications
-        .iter()
-        .map(|application| application.token.hash())
-        .collect();
-
     Ok(LocalRelay {
         listener,
         relay: Arc::new(Relay::new(
-            token_hashes,
+            token_hashes(config),
             buffers,
             relay.message_bytes,
             relay.connections,
@@ -195,12 +209,108 @@ fn listen(address: SocketAddr) -> std::io::Result<TcpListener> {
     socket.listen(LISTEN_BACKLOG)
 }
 
-fn report_leftovers(messages: u64) {
+/// Takes the socket that systemd opened, which keeps connections waiting while the agent is replaced.
+fn inherited_listener() -> Result<Option<TcpListener>, String> {
+    ListenFd::from_env()
+        .take_tcp_listener(0)
+        .and_then(|listener| {
+            listener
+                .map(|listener| {
+                    listener.set_nonblocking(true)?;
+                    TcpListener::from_std(listener)
+                })
+                .transpose()
+        })
+        .map_err(|error| format!("The socket of systemd cannot be used, {}", error.kind()))
+}
+
+fn token_hashes(config: &Config) -> Vec<TokenHash> {
+    config
+        .applications
+        .iter()
+        .map(|application| application.token.hash())
+        .collect()
+}
+
+fn open_state(folder: &Path) -> Option<State> {
+    State::open(folder)
+        .inspect_err(|error| {
+            log::warning(format_args!(
+                "The state folder {} cannot be used, {}",
+                folder.display(),
+                error.kind()
+            ));
+        })
+        .ok()
+}
+
+fn take_over(state: &State, config: &Config, buffers: &Buffers, largest_bytes: usize) {
+    for (index, hash) in token_hashes(config).iter().enumerate() {
+        match state.load(hash, largest_bytes) {
+            Ok(stored) => {
+                let dropped = buffers.restore(index, stored);
+
+                if dropped > 0 {
+                    log::warning(format_args!(
+                        "The buffer is smaller than the kept records, the oldest {dropped} messages were dropped"
+                    ));
+                }
+            }
+            Err(error) => log::warning(format_args!(
+                "The state folder cannot be read, {}",
+                error.kind()
+            )),
+        }
+    }
+
+    let messages = buffers.waiting_messages();
+
     if messages > 0 {
-        log::warning(format_args!(
-            "Stopped, {messages} messages could not be sent"
+        log::info(format_args!(
+            "Took over {messages} messages of the former run"
         ));
-    } else {
+    }
+}
+
+fn keep_leftovers(state: &State, token_hashes: &[TokenHash], buffers: &Buffers) -> u64 {
+    let mut kept = 0;
+
+    for (index, hash) in token_hashes.iter().enumerate() {
+        for (position, batch) in buffers.leftovers(index).iter().enumerate() {
+            let is_kept = batch.is_on_disk()
+                || state
+                    .save(hash, position, &batch.body, batch.messages)
+                    .inspect_err(|error| {
+                        log::warning(format_args!("Records cannot be kept, {}", error.kind()));
+                    })
+                    .is_ok();
+
+            if is_kept {
+                kept += batch.messages;
+            }
+        }
+    }
+
+    state.settle();
+
+    kept
+}
+
+fn report_leftovers(messages: u64, kept: u64) {
+    if messages > kept {
+        log::warning(format_args!(
+            "Stopped, {} messages could not be sent and are lost",
+            messages - kept
+        ));
+    }
+
+    if kept > 0 {
+        log::info(format_args!(
+            "Stopped, {kept} messages wait for the next start"
+        ));
+    }
+
+    if messages == 0 {
         log::info("Stopped, everything was sent");
     }
 }

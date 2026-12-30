@@ -23,6 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - run: bash scripts/check-name.sh
+      - run: shellcheck packaging/updater/monitor-updater packaging/container/entrypoint.sh packaging/container/scheduler.sh
 
   server:
     name: Server

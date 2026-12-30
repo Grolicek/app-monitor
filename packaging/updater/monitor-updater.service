@@ -1,0 +1,10 @@
+[Unit]
+Description=Updates of the monitor
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/monitor-updater run
+SuccessExitStatus=75
+TimeoutStartSec=infinity
+TimeoutStopSec=20

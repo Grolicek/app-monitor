@@ -1,0 +1,4 @@
+http:// {
+	bind fd/3
+	import application
+}

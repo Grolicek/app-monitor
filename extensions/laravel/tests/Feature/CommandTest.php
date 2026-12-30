@@ -7,6 +7,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Monitor\Laravel\Console\EnvironmentFile;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -54,7 +55,18 @@ it('reports a release and the schedule', function (): void {
     expect($this->delivery()->records('monitor-schedule'))->toHaveCount(1);
 });
 
+it('announces a release again while the monitor restarts', function (): void {
+    Sleep::fake();
+    Http::fakeSequence()->pushFailedConnection()->pushStatus(503)->push(['data' => []], 202);
+
+    $this->artisan('monitor:deploy', ['release' => 'v2'])->expectsOutputToContain('knows about release v2')->assertSuccessful();
+
+    Http::assertSentCount(3);
+    Sleep::assertSequence([Sleep::for(2)->seconds(), Sleep::for(4)->seconds()]);
+});
+
 it('never breaks a deployment', function (): void {
+    Sleep::fake();
     Http::fake(['*' => Http::failedConnection()]);
 
     $this->artisan('monitor:deploy', ['release' => 'v2'])->expectsOutputToContain('cannot be reached')->assertSuccessful();

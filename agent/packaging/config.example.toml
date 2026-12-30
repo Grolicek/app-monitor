@@ -3,6 +3,7 @@ server = "https://monitor.example.com"
 # ca_file = "/etc/monitor-agent/ca.pem"
 # host = "web-1"
 # log = "info"
+# state_folder = "/var/lib/monitor-agent"
 
 [relay]
 listen = "127.0.0.1:2407"

@@ -1,13 +1,17 @@
 [Unit]
 Description=Monitor agent
 Wants=network-online.target
-After=network-online.target
+Requires=monitor-agent.socket
+After=network-online.target monitor-agent.socket
 
 [Container]
-Image=localhost/monitor-agent:latest
+Image=ghcr.io/OWNER/REPOSITORY-agent:stable
+AutoUpdate=registry
 ContainerName=monitor-agent
 Network=host
 Environment=MONITOR_HOST=%H
+Environment=MONITOR_STATE_FOLDER=/state
+Volume=monitor-agent-state:/state:U
 Volume=%h/monitor-agent/config.toml:/etc/monitor-agent/config.toml:ro,Z
 Secret=monitor-agent-token,type=mount,target=shop-token,uid=65532,gid=65532,mode=0400
 ReadOnly=true
@@ -20,12 +24,17 @@ HealthCmd=["/monitor-agent", "status"]
 HealthInterval=30s
 HealthTimeout=5s
 HealthStartPeriod=5s
+HealthStartupCmd=["/monitor-agent", "status"]
+HealthStartupInterval=1s
+HealthStartupRetries=30
 HealthOnFailure=kill
+Notify=healthy
 StopTimeout=10
 
 [Service]
 Restart=always
 RestartSec=5
+TimeoutStartSec=60
 
 [Install]
 WantedBy=default.target
