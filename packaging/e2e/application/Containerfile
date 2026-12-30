@@ -1,0 +1,24 @@
+FROM docker.io/library/composer:2 AS composer
+
+FROM docker.io/library/php:8.5-cli
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libpq-dev unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && docker-php-ext-install -j4 pcntl pdo_pgsql
+COPY --from=composer /usr/bin/composer /usr/local/bin/composer
+ENV COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_NO_INTERACTION=1
+RUN composer create-project laravel/laravel /application "^13.0" --no-dev --prefer-dist --no-scripts
+WORKDIR /application
+COPY extensions/laravel /extension
+RUN composer config repositories.monitor '{"type": "path", "url": "/extension", "options": {"symlink": false}}' \
+    && composer require "monitor/laravel:*@dev" --no-scripts --prefer-dist \
+    && cp .env.example .env \
+    && php artisan key:generate \
+    && php artisan package:discover
+COPY packaging/e2e/application/overlay ./
+ENV DB_CONNECTION=pgsql \
+    CACHE_STORE=database \
+    LOG_CHANNEL=stderr \
+    PHP_CLI_SERVER_WORKERS=4 \
+    QUEUE_CONNECTION=database
+CMD ["php", "artisan", "serve", "--host=127.0.0.1", "--port=8000", "--no-reload"]

@@ -1,0 +1,27 @@
+[Unit]
+Description=Database of the monitor
+
+[Container]
+Image=docker.io/library/postgres:18-alpine
+ContainerName=monitor-database
+Network=monitor.network
+Volume=monitor-database.volume:/var/lib/postgresql
+Environment=POSTGRES_DB=monitor
+Environment=POSTGRES_USER=monitor
+Secret=monitor-database-password,type=env,target=POSTGRES_PASSWORD
+NoNewPrivileges=true
+HealthCmd=pg_isready --username monitor --dbname monitor
+HealthInterval=30s
+HealthStartPeriod=30s
+HealthStartupCmd=pg_isready --username monitor --dbname monitor
+HealthStartupInterval=2s
+HealthStartupRetries=60
+Notify=healthy
+StopTimeout=60
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

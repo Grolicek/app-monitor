@@ -1,0 +1,46 @@
+{
+	admin off
+	persist_config off
+	skip_install_trust
+	http_port 8080
+	https_port 8443
+	grace_period 15s
+	servers {
+		protocols h1 h2
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+	}
+	log {
+		level {$MONITOR_WEB_LOG_LEVEL:WARN}
+	}
+	frankenphp {
+		num_threads {$MONITOR_WEB_THREADS:4}
+		max_threads {$MONITOR_WEB_MAXIMUM_THREADS:12}
+	}
+}
+
+(application) {
+	root /app/server/public
+	encode zstd br gzip
+	request_body {
+		max_size 26MB
+	}
+	header -Server
+	@versioned path /build/assets/*
+	header @versioned Cache-Control "public, max-age=31536000, immutable"
+	php_server {
+		try_files {path} index.php
+	}
+}
+
+{$MONITOR_DOMAIN::8080} {
+	import application
+}
+
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	import application
+}

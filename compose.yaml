@@ -1,0 +1,91 @@
+name: monitor
+
+x-server: &server
+  image: ${MONITOR_IMAGE:-localhost/monitor-server:latest}
+  build:
+    context: .
+    dockerfile: Containerfile
+  env_file: .env
+  environment: &server-environment
+    APP_KEY: ${APP_KEY:?Create one with the command in docs/install.md}
+    DB_HOST: database
+    DB_DATABASE: monitor
+    DB_USERNAME: monitor
+    DB_PASSWORD: ${DB_PASSWORD:?Set a password for the database}
+  depends_on:
+    database:
+      condition: service_healthy
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  database:
+    image: docker.io/library/postgres:18-alpine
+    environment:
+      POSTGRES_DB: monitor
+      POSTGRES_USER: monitor
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a password for the database}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username", "monitor", "--dbname", "monitor"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    <<: *server
+    command: ["web"]
+    ports:
+      - "${MONITOR_HTTP:-127.0.0.1:8080}:8080"
+      - "${MONITOR_HTTPS:-127.0.0.1:8443}:8443"
+    volumes:
+      - certificates:/data
+    healthcheck:
+      test: ["CMD", "php", "/usr/local/lib/monitor/health.php"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+    stop_grace_period: 20s
+
+  worker:
+    <<: *server
+    command: ["worker"]
+    stop_grace_period: 90s
+
+  scheduler:
+    <<: *server
+    command: ["scheduler"]
+    stop_grace_period: 60s
+
+  agent:
+    profiles: ["agent"]
+    image: ${MONITOR_AGENT_IMAGE:-localhost/monitor-agent:latest}
+    build:
+      context: agent
+      dockerfile: packaging/Containerfile
+    network_mode: host
+    environment:
+      MONITOR_SERVER: ${MONITOR_AGENT_SERVER:-http://127.0.0.1:8080}
+      MONITOR_TOKEN: ${MONITOR_AGENT_TOKEN:-}
+      MONITOR_HOST: ${MONITOR_AGENT_HOST:-}
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  database:
+  certificates:
