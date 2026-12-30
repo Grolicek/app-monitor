@@ -32,7 +32,7 @@ It watches the requests, jobs, queues, scheduled tasks and services of many appl
 
 ## Install it
 
-One command on a Linux host with Podman 5, or Docker with Compose.
+One command on a Linux host with Podman 5 or newer, or Docker with Compose.
 
 ```sh
 curl -fsSL https://github.com/Grolicek/app-monitor/releases/latest/download/install.sh | bash

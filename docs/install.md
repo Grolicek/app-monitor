@@ -13,7 +13,7 @@ The command looks at the host, asks up to three questions with a suggested answe
 ## What you need
 
 - A Linux host for amd64 with 1 GB of free memory, two processors and 3 GB of free disk space. [Sizing](#sizing) has the details.
-- Podman 5 with systemd for an ordinary user, or Docker with Compose. The command prefers Podman when both are there.
+- Podman 5 or newer with systemd for an ordinary user, or Docker with Compose. The command prefers Podman when both are there.
 
 The proof of this page runs on Podman 5 and on Docker Compose with the Docker compatible socket of Podman. Docker Engine itself is untested.
 
