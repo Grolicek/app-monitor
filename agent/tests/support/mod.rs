@@ -65,6 +65,7 @@ struct State {
     received: Vec<Received>,
     sign_in_replies: VecDeque<Reply>,
     ingest_replies: VecDeque<Reply>,
+    poison: Option<(Value, Reply)>,
     ingest_url: String,
 }
 
@@ -158,6 +159,14 @@ impl MockServer {
                 .then(|| state.ingest_replies.pop_front())
                 .flatten();
 
+            if let Some((record, refusal)) = &state.poison
+                && received.body["records"]
+                    .as_array()
+                    .is_some_and(|records| records.contains(record))
+            {
+                return refusal.clone();
+            }
+
             return reply.unwrap_or_else(|| Reply::new(202, "{}"));
         }
 
@@ -182,6 +191,10 @@ impl MockServer {
 
     pub fn reply_to_ingest(&self, reply: Reply) {
         self.state.lock().unwrap().ingest_replies.push_back(reply);
+    }
+
+    pub fn refuse_batches_with(&self, record: Value, reply: Reply) {
+        self.state.lock().unwrap().poison = Some((record, reply));
     }
 
     pub fn received(&self, path: &str) -> Vec<Received> {

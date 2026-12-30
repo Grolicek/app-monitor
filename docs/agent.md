@@ -80,8 +80,11 @@ The agent answers `2:OK` as soon as a message is complete. It joins messages int
 | 401 or 403 | The agent signs in again and keeps the batch |
 | 400, 413, 415 or 422 | The batch is dropped and logged, because it would fail again |
 | Anything else, or no answer | The batch is kept and sent again after 2.5 seconds, growing to one minute |
+| 5xx or no answer, three times for the same batch while signing in works | The batch steps aside for 5 to 30 minutes and others are sent before it |
 | `Retry-After` or `refresh_in` | The agent waits as long as the monitor asks |
 | `stop` | The agent sends nothing until it signs in again after `refresh_in`, or after 15 minutes without it. Records wait in the buffer |
+
+A batch aside is dropped with one line in the log after five more failures while other batches arrive, which takes more than an hour. When nothing else arrives it may be an outage, so it is dropped only after 20 failures, which takes more than six hours. While signing in fails as well, nothing is counted and nothing is dropped.
 
 When the buffer is full, the oldest batch of the application that uses the most memory is dropped. The next heartbeat reports the number of lost messages as a warning.
 

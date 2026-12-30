@@ -5,7 +5,7 @@ use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
 
 use crate::api::{Api, Outcome, Session, Verdict};
-use crate::buffers::{Batch, Buffers, Next};
+use crate::buffers::{Batch, Buffers, Fate, Next};
 use crate::log;
 use crate::retry::delay_after;
 
@@ -194,16 +194,44 @@ impl Sender {
             Verdict::SignInAgain => {
                 self.buffers.keep(self.application);
                 self.session = None;
-                self.after_failure(&outcome);
+                self.after_failure(&outcome, &batch);
                 self.sign_in_at = Instant::now() + outcome.wait.unwrap_or_default();
                 self.must_wait = false;
                 false
             }
             Verdict::TryLater => {
                 self.buffers.keep(self.application);
-                self.after_failure(&outcome);
+                self.after_failure(&outcome, &batch);
+
+                if outcome.may_be_the_batch {
+                    self.suspect(&batch).await;
+                }
+
                 false
             }
+        }
+    }
+
+    /// A batch is to blame only while the rest of the server works, so signing in tells it from an outage.
+    async fn suspect(&mut self, batch: &Batch) {
+        if batch.is_suspicious() {
+            self.sign_in().await;
+
+            if self.sign_in_failures > 0 {
+                return;
+            }
+        }
+
+        match self.buffers.suspect(self.application, batch.id) {
+            Fate::Aside if !batch.is_aside() => log::warning(format_args!(
+                "{}: the monitor fails on {} messages, others are sent before them",
+                self.name, batch.messages
+            )),
+            Fate::Dropped(failures) => log::error(format_args!(
+                "{}: {} messages were dropped, because the monitor failed on them {failures} times",
+                self.name, batch.messages
+            )),
+            Fate::Aside | Fate::StaysInFront => {}
         }
     }
 
@@ -223,14 +251,22 @@ impl Sender {
         ));
     }
 
-    fn after_failure(&mut self, outcome: &Outcome) {
+    fn after_failure(&mut self, outcome: &Outcome, batch: &Batch) {
         self.send_failures += 1;
         let wait = outcome
             .wait
             .unwrap_or_else(|| delay_after(self.send_failures));
         self.must_wait = outcome.wait.is_some();
         self.send_at = Instant::now() + wait;
-        self.report_failure("sending failed", outcome, wait, self.send_failures);
+
+        if batch.is_aside() {
+            log::debug(format_args!(
+                "{}: the monitor failed again on {} messages, {}",
+                self.name, batch.messages, outcome.reason
+            ));
+        } else {
+            self.report_failure("sending failed", outcome, wait, self.send_failures);
+        }
     }
 
     fn report_failure(&self, action: &str, outcome: &Outcome, wait: Duration, failures: u32) {

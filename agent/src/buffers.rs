@@ -15,15 +15,76 @@ const BATCH_START: &[u8] = br#"{"records":["#;
 const BATCH_END: &[u8] = b"]}";
 const COMPRESSION_LEVEL: u32 = 4;
 const BATCH_OVERHEAD_BYTES: usize = 256;
+const FAILURES_IN_FRONT: u32 = 3;
+const LARGEST_FAILURE_COUNT: u32 = 20;
+const LARGEST_COUNT_BESIDE_DELIVERIES: u32 = 5;
+const MINUTES_ASIDE: [u64; 4] = [5, 10, 20, 30];
 
 #[derive(Clone)]
 pub struct Batch {
     pub id: u64,
     pub body: Bytes,
     pub messages: u64,
+    failures: u32,
+    failures_beside_deliveries: u32,
+    deliveries_seen: u64,
+    aside_until: Option<Instant>,
 }
 
 impl Batch {
+    fn new(id: u64, body: Vec<u8>, messages: u64) -> Self {
+        Self {
+            id,
+            body: Bytes::from(body),
+            messages,
+            failures: 0,
+            failures_beside_deliveries: 0,
+            deliveries_seen: 0,
+            aside_until: None,
+        }
+    }
+
+    /// Another failure would put the batch aside, or it is aside already.
+    pub fn is_suspicious(&self) -> bool {
+        self.failures + 1 >= FAILURES_IN_FRONT
+    }
+
+    pub fn is_aside(&self) -> bool {
+        self.aside_until.is_some()
+    }
+
+    fn is_due(&self, now: Instant) -> bool {
+        self.aside_until.is_none_or(|until| until <= now)
+    }
+
+    /// A failure while other batches arrive proves that the batch itself is the reason. Without such a proof it may
+    /// be the victim of an outage and stays much longer.
+    fn fail(&mut self, deliveries: u64) -> Fate {
+        self.failures += 1;
+
+        if self.is_aside() && deliveries > self.deliveries_seen {
+            self.failures_beside_deliveries += 1;
+        }
+
+        self.deliveries_seen = deliveries;
+
+        if self.failures >= LARGEST_FAILURE_COUNT
+            || self.failures_beside_deliveries >= LARGEST_COUNT_BESIDE_DELIVERIES
+        {
+            return Fate::Dropped(self.failures);
+        }
+
+        if self.failures < FAILURES_IN_FRONT {
+            return Fate::StaysInFront;
+        }
+
+        let step = usize::try_from(self.failures - FAILURES_IN_FRONT).unwrap_or(usize::MAX);
+        let minutes = MINUTES_ASIDE.get(step).copied().unwrap_or(30);
+        self.aside_until = Some(Instant::now() + Duration::from_secs(minutes * 60));
+
+        Fate::Aside
+    }
+
     fn stored_bytes(&self) -> usize {
         self.body.len() + BATCH_OVERHEAD_BYTES
     }
@@ -66,11 +127,7 @@ impl OpenBatch {
         let mut body = self.encoder.finish()?;
         body.shrink_to_fit();
 
-        Ok(Batch {
-            id,
-            body: Bytes::from(body),
-            messages: self.messages,
-        })
+        Ok(Batch::new(id, body, self.messages))
     }
 
     fn stored_bytes(&self) -> usize {
@@ -82,7 +139,8 @@ impl OpenBatch {
 struct Queue {
     open: Option<OpenBatch>,
     sealed: VecDeque<Batch>,
-    is_sending: bool,
+    sending: Option<u64>,
+    deliveries: u64,
     next_id: u64,
     lost_messages: u64,
 }
@@ -105,8 +163,11 @@ impl Queue {
     }
 
     fn drop_oldest(&mut self) -> Option<u64> {
-        let oldest_waiting = usize::from(self.is_sending);
-        let messages = match self.sealed.remove(oldest_waiting) {
+        let oldest_waiting = self
+            .sealed
+            .iter()
+            .position(|batch| Some(batch.id) != self.sending);
+        let messages = match oldest_waiting.and_then(|index| self.sealed.remove(index)) {
             Some(batch) => batch.messages,
             None => self.open.take()?.messages,
         };
@@ -114,6 +175,28 @@ impl Queue {
 
         Some(messages)
     }
+
+    fn remove(&mut self, id: u64) -> Option<Batch> {
+        self.sending = None;
+        let index = self.sealed.iter().position(|batch| batch.id == id)?;
+
+        self.sealed.remove(index)
+    }
+
+    fn end_of_first_pause(&self) -> Option<Instant> {
+        self.sealed
+            .iter()
+            .filter_map(|batch| batch.aside_until)
+            .min()
+    }
+}
+
+/// What happens to a batch after the server failed on it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Fate {
+    StaysInFront,
+    Aside,
+    Dropped(u32),
 }
 
 pub enum Next {
@@ -191,29 +274,36 @@ impl Buffers {
         Ok(dropped)
     }
 
-    /// Returns the oldest batch, which stays stored until it is released.
+    /// Returns the oldest batch that is not aside. It stays stored until it is released.
     pub fn next(&self, application: usize) -> io::Result<Next> {
         let mut queues = self.lock();
         let Some(queue) = queues.get_mut(application) else {
             return Ok(Next::Empty);
         };
 
-        if queue.sealed.is_empty() {
-            let Some(open) = &queue.open else {
-                return Ok(Next::Empty);
-            };
-            let due_at = open.opened_at + self.batch_age;
+        let now = Instant::now();
 
-            if Instant::now() < due_at {
-                return Ok(Next::At(due_at));
+        if !queue.sealed.iter().any(|batch| batch.is_due(now)) {
+            let sealed_at = queue
+                .open
+                .as_ref()
+                .map(|open| open.opened_at + self.batch_age);
+
+            if sealed_at.is_none_or(|sealed_at| now < sealed_at) {
+                let due_at = sealed_at
+                    .into_iter()
+                    .chain(queue.end_of_first_pause())
+                    .min();
+
+                return Ok(due_at.map_or(Next::Empty, Next::At));
             }
 
             queue.seal_open()?;
         }
 
-        Ok(match queue.sealed.front() {
+        Ok(match queue.sealed.iter().find(|batch| batch.is_due(now)) {
             Some(batch) => {
-                queue.is_sending = true;
+                queue.sending = Some(batch.id);
                 Next::Ready(batch.clone())
             }
             None => Next::Empty,
@@ -222,21 +312,40 @@ impl Buffers {
 
     pub fn release(&self, application: usize, id: u64) {
         self.with(application, |queue| {
-            queue.is_sending = false;
-
-            if queue.sealed.front().is_some_and(|batch| batch.id == id) {
-                queue.sealed.pop_front();
-            }
+            queue.remove(id);
+            queue.deliveries += 1;
         });
     }
 
     pub fn discard(&self, application: usize, batch: &Batch) {
-        self.release(application, batch.id);
-        self.with(application, |queue| queue.lost_messages += batch.messages);
+        self.with(application, |queue| {
+            queue.remove(batch.id);
+            queue.lost_messages += batch.messages;
+        });
     }
 
     pub fn keep(&self, application: usize) {
-        self.with(application, |queue| queue.is_sending = false);
+        self.with(application, |queue| queue.sending = None);
+    }
+
+    /// Counts a failure that only this batch can explain and lets others pass when it repeats.
+    pub fn suspect(&self, application: usize, id: u64) -> Fate {
+        let mut queues = self.lock();
+        let Some(queue) = queues.get_mut(application) else {
+            return Fate::StaysInFront;
+        };
+        queue.sending = None;
+        let deliveries = queue.deliveries;
+        let batch = queue.sealed.iter_mut().find(|batch| batch.id == id);
+        let fate = batch.map_or(Fate::StaysInFront, |batch| batch.fail(deliveries));
+
+        if let Fate::Dropped(_) = fate
+            && let Some(batch) = queue.remove(id)
+        {
+            queue.lost_messages += batch.messages;
+        }
+
+        fate
     }
 
     pub fn seal(&self, application: usize) -> io::Result<()> {
@@ -385,6 +494,110 @@ mod tests {
         assert_eq!(buffers.lost_messages(1), 0);
         assert_eq!(ready(&buffers, 0).id, 2);
         assert_eq!(text(&ready(&buffers, 1)), r#"{"records":[9]}"#);
+    }
+
+    async fn wait_until_ready(buffers: &Buffers) -> Batch {
+        loop {
+            match buffers.next(0).unwrap() {
+                Next::Ready(batch) => return batch,
+                Next::At(due_at) => tokio::time::advance(due_at - Instant::now()).await,
+                Next::Empty => panic!("nothing is left"),
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_poisoned_batch_steps_aside_and_is_dropped_in_the_end() {
+        let buffers = Buffers::new(1, 1_000_000, 1, AGE);
+        buffers.append(0, b"\"poison\"").unwrap();
+        let started_at = Instant::now();
+        let poison = ready(&buffers, 0).id;
+        let mut deliveries = 0;
+        let mut fates = Vec::new();
+
+        while !matches!(fates.last(), Some(Fate::Dropped(_))) {
+            let batch = wait_until_ready(&buffers).await;
+
+            if batch.id == poison {
+                fates.push(buffers.suspect(0, poison));
+                buffers.append(0, b"1").unwrap();
+            } else {
+                buffers.release(0, batch.id);
+                deliveries += 1;
+            }
+        }
+
+        assert_eq!(
+            fates[..3],
+            [Fate::StaysInFront, Fate::StaysInFront, Fate::Aside]
+        );
+        assert_eq!(fates.last(), Some(&Fate::Dropped(8)));
+        assert_eq!(deliveries, 7);
+        assert!(started_at.elapsed() > Duration::from_secs(3600));
+        assert_eq!(buffers.lost_messages(0), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_outage_of_an_hour_loses_nothing() {
+        let buffers = Buffers::new(1, 1_000_000, 1, AGE);
+        let started_at = Instant::now();
+        let mut appended = 0;
+
+        while started_at.elapsed() < Duration::from_secs(3600) {
+            buffers.append(0, b"1").unwrap();
+            appended += 1;
+
+            if let Next::Ready(batch) = buffers.next(0).unwrap() {
+                assert!(!matches!(buffers.suspect(0, batch.id), Fate::Dropped(_)));
+            }
+
+            tokio::time::advance(Duration::from_secs(60)).await;
+        }
+
+        while buffers.waiting_messages() > 0 {
+            let batch = wait_until_ready(&buffers).await;
+            buffers.release(0, batch.id);
+            appended -= batch.messages;
+        }
+
+        assert_eq!(appended, 0);
+        assert_eq!(buffers.lost_messages(0), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lonely_batch_that_never_arrives_is_dropped_after_hours() {
+        let buffers = Buffers::new(1, 1_000_000, 1, AGE);
+        buffers.append(0, b"1").unwrap();
+        let started_at = Instant::now();
+        let mut fate = Fate::Aside;
+
+        while !matches!(fate, Fate::Dropped(_)) {
+            let batch = wait_until_ready(&buffers).await;
+            fate = buffers.suspect(0, batch.id);
+        }
+
+        assert_eq!(fate, Fate::Dropped(20));
+        assert!(started_at.elapsed() > Duration::from_secs(6 * 3600));
+        assert!(matches!(buffers.next(0).unwrap(), Next::Empty));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_batch_aside_is_the_first_to_go_when_memory_is_short() {
+        let buffers = Buffers::new(1, 25_000, 1, AGE);
+        buffers.append(0, &noise(10_000)).unwrap();
+        let aside = ready(&buffers, 0).id;
+
+        for _ in 0..3 {
+            buffers.suspect(0, aside);
+        }
+
+        buffers.append(0, &noise(10_000)).unwrap();
+        let sending = ready(&buffers, 0).id;
+        assert_ne!(sending, aside);
+        buffers.append(0, &noise(10_000)).unwrap();
+
+        assert_eq!(buffers.lost_messages(0), 1);
+        assert_eq!(ready(&buffers, 0).id, sending);
     }
 
     #[tokio::test(start_paused = true)]

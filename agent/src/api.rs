@@ -62,6 +62,7 @@ pub enum Verdict {
 pub struct Outcome {
     pub verdict: Verdict,
     pub was_accepted: bool,
+    pub may_be_the_batch: bool,
     pub wait: Option<Duration>,
     pub reason: String,
 }
@@ -71,6 +72,7 @@ impl Outcome {
         Self {
             verdict: Verdict::TryLater,
             was_accepted: false,
+            may_be_the_batch: true,
             wait: None,
             reason: failure.to_string(),
         }
@@ -83,6 +85,7 @@ impl Outcome {
         Self {
             verdict: judge(answer.status, notice.stop.unwrap_or(false)),
             was_accepted: is_success(answer.status),
+            may_be_the_batch: answer.status >= 500 && wait.is_none(),
             wait,
             reason: describe(answer.status, notice.message.as_deref()),
         }
@@ -156,6 +159,7 @@ impl Api {
         self.read_session(&answer).map_err(|reason| Outcome {
             verdict: Verdict::TryLater,
             was_accepted: false,
+            may_be_the_batch: false,
             wait: None,
             reason: reason.to_owned(),
         })
@@ -191,6 +195,7 @@ impl Api {
             return Outcome {
                 verdict: Verdict::Refused,
                 was_accepted: false,
+                may_be_the_batch: false,
                 wait: None,
                 reason: "the report cannot be written as JSON".into(),
             };
@@ -300,6 +305,7 @@ mod tests {
         });
 
         assert_eq!(outcome.wait, Some(Duration::from_secs(7)));
+        assert!(!outcome.may_be_the_batch);
         assert_eq!(outcome.reason, "status 429, a b");
     }
 }

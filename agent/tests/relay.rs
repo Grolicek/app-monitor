@@ -236,6 +236,22 @@ async fn a_refused_batch_is_not_sent_again() {
 }
 
 #[tokio::test]
+async fn a_batch_that_breaks_the_server_lets_the_others_pass() {
+    let server = MockServer::start().await;
+    server.refuse_batches_with(json!({"n": 1}), Reply::new(500, "{}"));
+    let agent = start(&server);
+    send(agent.address, TOKEN, r#"[{"n":1}]"#).await;
+    server.wait_for_batches(1).await;
+    send(agent.address, TOKEN, r#"[{"n":2}]"#).await;
+
+    let batches = server.wait_for_batches(3).await;
+    assert!(batches.iter().all(|batch| batch.body == batches[0].body));
+    let batches = server.wait_for_batches(4).await;
+    assert_eq!(batches[3].body, json!({"records": [{"n": 2}]}));
+    agent.stop().await;
+}
+
+#[tokio::test]
 async fn an_expired_session_is_renewed_without_loss() {
     let server = MockServer::start().await;
     server.reply_to_ingest(Reply::new(
