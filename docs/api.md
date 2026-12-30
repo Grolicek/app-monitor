@@ -12,25 +12,30 @@ Roles: a viewer reads, a member also acts on problems, an owner also changes set
 
 | Method and path | Body or query | Answer |
 |---|---|---|
-| `GET /api/v1/session` | | `{product: {name, slug}, user: User or null, workspaces: [{id, slug, name, role}], oidc: {enabled, label}, setupRequired: bool}`, open to guests |
+| `GET /api/v1/session` | | `{product: {name, slug}, user: User or null, workspaces: [{id, slug, name, role}], oidc: {enabled, label}, mailEnabled: bool, setupRequired: bool}`, open to guests |
 | `POST /login` | `email, password, remember` | `{two_factor: bool}` from Fortify |
 | `POST /two-factor-challenge` | `code` or `recovery_code` | 204 |
 | `POST /logout` | | 204 |
 | `POST /api/v1/setup` | `workspaceName, name, email, password, password_confirmation` | first owner, works only while no user exists |
-| `GET /auth/oidc/redirect` | | browser redirect |
+| `GET /auth/oidc/redirect` | `next` optional, a path of this server | browser redirect |
 
-`User` is `{id, name, email, locale, twoFactorEnabled}`. Fortify also serves `/user/two-factor-authentication`, `/user/two-factor-qr-code`, `/user/two-factor-recovery-codes`, `/user/confirmed-two-factor-authentication`, `/user/confirm-password`, `/user/password` and `/user/profile-information`.
+`User` is `{id, name, email, isEmailConfirmed, pendingEmail, locale, twoFactorEnabled}`. Fortify also serves `/user/two-factor-authentication`, `/user/two-factor-qr-code`, `/user/two-factor-recovery-codes`, `/user/confirmed-two-factor-authentication`, `/user/confirm-password`, `/user/password` and `/user/profile-information`.
 
 | Method and path | Body or query | Answer |
 |---|---|---|
-| `PUT /user/profile-information` | `name, email, locale`, and `current_password` when the email changes | 200 |
+| `PUT /user/profile-information` | `name, email, locale`, and `current_password` when the email changes | 200, a new address waits in `pendingEmail` until it is confirmed, 422 while the server cannot send mail |
+| `POST /api/v1/email-confirmation` | query `address, expires, signature` | 204, signed in only, 403 when the link is wrong or expired, 410 when it was used, replaced or belongs to a different account |
+| `POST /api/v1/email-confirmation/mail` | | 204, sends the link for the waiting or the unconfirmed address again |
+| `DELETE /api/v1/email-confirmation` | | 204, cancels the waiting change |
 | `PUT /user/password` | `current_password, password, password_confirmation` | 200 |
 | `POST /forgot-password` | `email` | 200 with the same answer for an unknown address |
 | `POST /reset-password` | `token, email, password, password_confirmation` | 200, the mail links to the page `/reset-password/{token}?email=` |
-| `GET /api/v1/invitations/{membership}` | `expires, signature` | `{data: {workspaceName, name, email, expiresAt}}`, open to guests, 403 when the link is wrong or expired, 410 when it was used |
-| `POST /api/v1/invitations/{membership}` | query `expires, signature`, body `name, password, password_confirmation` | 204, sets the password and signs the person in |
+| `GET /api/v1/invitations/{membership}` | `expires, mailed, signature` | `{data: {workspaceName, name, email, hasAccount, expiresAt}}`, open to guests, 403 when the link is wrong or expired, 410 when it was used |
+| `POST /api/v1/invitations/{membership}` | query `expires, mailed, signature`, body `name, password, password_confirmation` without an account and no body with one | 204, sets the password and signs a new person in. A person with an account has to be signed in to it, otherwise 401 or 403 |
 
-The invitation link opens the page `/invitations/{membership}?expires=&signature=`, which passes both values on. A sign in through OpenID Connect that fails returns to `/login?error=` with `oidc_failed`, `oidc_unverified_email` or `oidc_unknown_member`. The two factor paths answer 423 until the password was confirmed through `/user/confirm-password`.
+The invitation link opens the page `/invitations/{membership}?expires=&mailed=&signature=`, which passes the values on in this order. `mailed` is present only in a link that left by mail, and it confirms the address of the person who uses it.
+
+A new address of an account counts after a press on the page `/confirm-email?address=&expires=&signature=`, which opens from a mail to the new address and works for 24 hours. The present address stays active until then and receives a message about the request and about the change. A new password cancels a waiting change. A sign in through OpenID Connect that fails returns to `/login?error=` with `oidc_failed`, `oidc_unverified_email`, `oidc_unverified_account` or `oidc_unknown_member`. The first sign in links only to an account whose address is confirmed, or to an invited person without an account. The two factor paths answer 423 until the password was confirmed through `/user/confirm-password`.
 
 ## Reading
 
@@ -165,20 +170,22 @@ Each answers with the fresh `ProblemDetail`.
 | `/checks/{check}` | PATCH, DELETE | same |
 | `/channels` and `/channels/{channel}` | GET, POST, PATCH, DELETE | `{id, type, name, config, minimumSeverity, projectIds, isEscalation, isEnabled, lastDeliveredAt, lastError}`, secrets in `config` read as `null` and stay unchanged when sent as `null` |
 | `/channels/{channel}/test` | POST | sends a test message, 204 or 422 with the reason |
-| `/projects/{project-slug}/issue-connection` | GET, PUT, DELETE | `{type, config, isEnabled, lastError}` |
+| `/projects/{project-slug}/issue-connection` | GET, PUT, DELETE | `{type, config, isEnabled, lastError}`. A new type, address or project unlinks the existing issues, and an activity `issue_unlinked` with `externalId` and `url` keeps each link |
 | `/exports` and `/exports/{export}` | GET, POST, PATCH, DELETE | `{id, type, name, config, tokenHint, isEnabled, summarizedAt, lastReadAt}`, POST answers with `token` once |
 | `/exports/{export}/token` | POST | a new `token` once |
-| `/members` and `/members/{membership}` | GET, POST, PATCH, DELETE | `{id, user: {id, name, email}, role, isPending}`, POST takes `name, email, role` and answers with `inviteUrl`, which is `null` for a person who already has an account. POST for a pending member answers with a fresh link |
+| `/members` and `/members/{membership}` | GET, POST, PATCH, DELETE | `{id, user: {id, name, email}, role, isPending}`, POST takes `name, email, role` and answers with `isMailed` and `inviteUrl`. The server mails the link and `inviteUrl` is `null`. Only a server without mail shows the link, except while a person without an account has an invitation of another workspace. A pending member has no access, and POST for one sends or shows a fresh link |
 | `/settings` | GET, PATCH | `{name, locale, timezone, digestTime}` |
 | `/modules` | GET | `{channels: ModuleForm[], checks: ModuleForm[], issueTrackers: ModuleForm[], exporters: ModuleForm[]}` |
 
 Channels, exports and issue connections are readable by owners only.
 
+A stored secret belongs to its address. When a field with `isAddress` changes, a secret sent as `null` answers 422 and has to be entered again.
+
 A deleted project or environment disappears at once and its token stops working. A queued job deletes the data afterwards.
 
 The demo workspace is never evaluated and sends nothing. A test message, a new issue and a proposed fix answer 422 there.
 
-`ModuleForm` is `{key, fields: [{name, type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'select' | 'project_list' | 'environment_list', required, options?, default?}]}`. The interface translates labels from the module key and field name.
+`ModuleForm` is `{key, fields: [{name, type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'select' | 'project_list' | 'environment_list', required, options?, default?, isAddress?}]}`. The interface translates labels from the module key and field name.
 
 ## Machines
 

@@ -108,8 +108,8 @@ it('never returns the secret of a channel and keeps it when null is sent', funct
     $id = $answer->json('data.id');
     expect($answer->getContent())->not->toContain($secret)->and($answer->json('data.config.secret'))->toBeNull();
 
-    $this->patchJson($this->office->url("channels/{$id}"), ['config' => ['url' => 'https://hooks.example.com/b', 'secret' => null]])->assertOk()->assertJsonPath('data.config.url', 'https://hooks.example.com/b');
-    expect(Channel::query()->sole()->config)->toBe(['url' => 'https://hooks.example.com/b', 'secret' => $secret])
+    $this->patchJson($this->office->url("channels/{$id}"), ['name' => 'Renamed', 'config' => ['url' => 'https://hooks.example.com/a', 'secret' => null]])->assertOk()->assertJsonPath('data.name', 'Renamed');
+    expect(Channel::query()->sole()->config)->toBe(['url' => 'https://hooks.example.com/a', 'secret' => $secret])
         ->and(Channel::query()->toBase()->value('config'))->not->toContain($secret);
 
     $this->postJson($this->office->url('channels'), ['type' => 'webhook', 'name' => 'Hook', 'config' => ['url' => 'https://hooks.example.com/a', 'secret' => null]])

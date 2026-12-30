@@ -35,6 +35,8 @@ return [
         'pushHostName' => 'Name of the host in Zabbix',
     ],
 
+    'secret_again' => 'Enter this again, because the address changed: :field',
+
     'name' => [
         'project' => 'Project name',
         'environment' => 'Environment name',

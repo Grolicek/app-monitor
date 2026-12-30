@@ -39,22 +39,22 @@ final readonly class GitHubIssueTracker implements DescribesFields, IssueTracker
 
     public function create(array $config, string $title, string $body): IssueReference
     {
-        return $this->reference($this->send($config, 'POST', 'issues', ['title' => $title, 'body' => $body]));
+        return $this->reference($this->client->send('POST', GitHubApi::repositoryUrl($config, 'issues'), GitHubApi::headers($config), ['title' => $title, 'body' => $body]));
     }
 
     public function comment(array $config, string $externalId, string $body): void
     {
-        $this->send($config, 'POST', "issues/{$this->segment($externalId)}/comments", ['body' => $body]);
+        $this->sendToIssue($config, 'POST', $externalId, '/comments', ['body' => $body]);
     }
 
     public function reopen(array $config, string $externalId): void
     {
-        $this->send($config, 'PATCH', "issues/{$this->segment($externalId)}", ['state' => 'open', 'state_reason' => 'reopened']);
+        $this->sendToIssue($config, 'PATCH', $externalId, body: ['state' => 'open', 'state_reason' => 'reopened']);
     }
 
     public function find(array $config, string $externalId): ?IssueReference
     {
-        $response = $this->send($config, 'GET', "issues/{$this->segment($externalId)}", acceptedFailures: [404, 410]);
+        $response = $this->sendToIssue($config, 'GET', $externalId, acceptedFailures: [404, 410]);
 
         return $response->failed() ? null : $this->reference($response);
     }
@@ -64,11 +64,18 @@ final readonly class GitHubIssueTracker implements DescribesFields, IssueTracker
      * @param  array<string, mixed>  $body
      * @param  list<int>  $acceptedFailures
      */
-    private function send(array $config, string $method, string $path, array $body = [], array $acceptedFailures = []): Response
-    {
-        return $this->client->send(
+    private function sendToIssue(
+        array $config,
+        string $method,
+        string $externalId,
+        string $path = '',
+        array $body = [],
+        array $acceptedFailures = [],
+    ): Response {
+        return $this->client->sendToIssue(
+            GitHubApi::baseUrl($config),
             $method,
-            GitHubApi::repositoryUrl($config, $path),
+            GitHubApi::repositoryUrl($config, 'issues/'.rawurlencode($externalId).$path),
             GitHubApi::headers($config),
             $body,
             $acceptedFailures,
@@ -78,14 +85,9 @@ final readonly class GitHubIssueTracker implements DescribesFields, IssueTracker
     private function reference(Response $response): IssueReference
     {
         return new IssueReference(
-            externalId: (string) $response->json('number'),
+            externalId: IssueNumber::from($response->json('number')),
             url: WebAddress::from($response->json('html_url')),
             isOpen: $response->json('state') !== 'closed',
         );
-    }
-
-    private function segment(string $externalId): string
-    {
-        return rawurlencode($externalId);
     }
 }

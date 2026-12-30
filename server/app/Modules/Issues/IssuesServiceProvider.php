@@ -47,7 +47,7 @@ final class IssuesServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/routes.php');
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(SyncIssuesCommand::class)->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
+            $schedule->command(SyncIssuesCommand::class)->everyFifteenMinutes()->withoutOverlapping(10)->onOneServer();
         });
     }
 }

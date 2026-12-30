@@ -34,6 +34,7 @@ final class ResolveWorkspace
         $membership = Membership::query()
             ->with('workspace')
             ->where('user_id', $request->user()->getKey())
+            ->whereNull('invited_at')
             ->whereRelation('workspace', 'slug', (string) $route->parameter('workspace'))
             ->first();
         abort_if($membership === null, 404);

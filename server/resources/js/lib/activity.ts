@@ -63,6 +63,8 @@ export function describeActivity(activity: ProblemActivity): ActivityText {
             return { key: 'issueCreated', values: {} };
         case 'issue_failed':
             return { key: 'issueFailed', values: {} };
+        case 'issue_unlinked':
+            return { key: 'issueUnlinked', values: {} };
         case 'opened':
         case 'worsened':
             return { key: type, values: {} };
@@ -72,6 +74,13 @@ export function describeActivity(activity: ProblemActivity): ActivityText {
         default:
             return { key: 'other', values: { by, type } };
     }
+}
+
+export function issueLinkOf(activity: ProblemActivity): { url: string; id: string } | null {
+    const url = textValue(activity.data, 'url');
+    const id = textValue(activity.data, 'externalId');
+
+    return url !== null && id !== null && /^https?:\/\//i.test(url) ? { url, id } : null;
 }
 
 export function noteOf(activity: ProblemActivity): string | null {

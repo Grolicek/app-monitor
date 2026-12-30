@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { withQuery } from '@/api/client';
 import { account } from '@/api/endpoints';
 import CheckField from '@/components/ui/CheckField.vue';
 import FormShell from '@/components/ui/FormShell.vue';
@@ -22,6 +23,9 @@ const oidcError = computed(() =>
     typeof route.query.error === 'string'
         ? known(`login.error.${route.query.error}`, t('login.error.oidc_failed'))
         : null,
+);
+const oidcAddress = computed(() =>
+    withQuery('/auth/oidc/redirect', { next: route.query.next === undefined ? null : localPath(route.query.next) }),
 );
 const title = computed(() =>
     step.value === 'password' ? t('login.title', { name: productName.value }) : t('login.codeTitle'),
@@ -83,7 +87,7 @@ setPageTitle(() => title.value);
                 {{ oidcError }}
             </p>
             <div v-if="session?.oidc.enabled" class="mt-7">
-                <a href="/auth/oidc/redirect" class="btn w-full">{{
+                <a :href="oidcAddress" class="btn w-full">{{
                     t('login.oidc', { name: session.oidc.label ?? t('login.oidcDefault') })
                 }}</a>
                 <p class="mt-7 border-t border-line pt-6 text-ink-2">{{ t('login.or') }}</p>

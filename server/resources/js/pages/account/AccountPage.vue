@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmailStatus from '@/components/settings/EmailStatus.vue';
 import PasswordForm from '@/components/settings/PasswordForm.vue';
 import ProfileForm from '@/components/settings/ProfileForm.vue';
 import TwoFactorPanel from '@/components/settings/TwoFactorPanel.vue';
@@ -20,7 +21,10 @@ setPageTitle(() => t('nav.account'));
         <div class="mt-8 border-t border-line-strong">
             <section class="settings-section" aria-labelledby="profile">
                 <h2 id="profile" class="text-xl font-semibold">{{ t('account.profile') }}</h2>
-                <ProfileForm />
+                <div>
+                    <EmailStatus />
+                    <ProfileForm />
+                </div>
             </section>
             <section class="settings-section" aria-labelledby="password">
                 <h2 id="password" class="text-xl font-semibold">{{ t('account.password') }}</h2>

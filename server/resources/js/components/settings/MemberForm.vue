@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Role } from '@/api/types';
+import type { InvitedMember, Role } from '@/api/types';
 import ChoiceField from '@/components/ui/ChoiceField.vue';
 import FormShell from '@/components/ui/FormShell.vue';
 import TextField from '@/components/ui/TextField.vue';
@@ -9,7 +9,7 @@ import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
 import { emailProblem, missing } from '@/lib/rules';
 
-const emit = defineEmits<{ invited: [name: string, url: string | null] }>();
+const emit = defineEmits<{ invited: [member: InvitedMember] }>();
 const { t } = useText();
 const { api } = useWorkspace();
 const { refresh } = useRefresh();
@@ -26,7 +26,7 @@ const form = useForm({
             role: values.role as Role,
         });
         await refresh('members');
-        emit('invited', values.name.trim(), answer.inviteUrl);
+        emit('invited', answer);
     },
 });
 </script>

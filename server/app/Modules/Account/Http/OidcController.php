@@ -19,6 +19,8 @@ use Throwable;
 
 final readonly class OidcController
 {
+    private const string LOCAL_PATH = '#^/(?!/)[^\s\\\\]*$#D';
+
     public function __construct(
         private Factory $socialite,
         private OidcSettings $settings,
@@ -28,6 +30,12 @@ final readonly class OidcController
     public function redirect(Request $request): SymfonyRedirect
     {
         abort_unless($this->settings->isEnabled(), 404);
+
+        $next = $request->query('next');
+
+        if (is_string($next) && preg_match(self::LOCAL_PATH, $next) === 1) {
+            $request->session()->put('url.intended', $next);
+        }
 
         try {
             return $this->provider($request)->redirect();

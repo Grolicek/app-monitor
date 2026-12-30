@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Issues;
 
 use App\Core\Contracts\IssueTracker;
+use App\Core\Data\IssueReference;
 use App\Core\Enums\ProblemActivityType;
 use App\Core\ModuleRegistry;
 use App\Models\IssueConnection;
@@ -15,6 +16,7 @@ use Closure;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 final readonly class IssueService
 {
@@ -62,20 +64,16 @@ final readonly class IssueService
                 throw $exception;
             }
 
-            $issue = ProblemIssue::query()->create([
-                'problem_id' => $problem->id,
-                'issue_connection_id' => $connection->id,
-                'external_id' => $reference->externalId,
-                'url' => $reference->url,
-                'is_open' => $reference->isOpen,
-                'reported_occurrences' => $problem->occurrences,
-                'synced_at' => now(),
-            ]);
-
-            $this->recordActivity($problem, ProblemActivityType::IssueCreated, [
+            $issue = $this->link($problem, $connection, $reference);
+            $this->recordActivity($problem, $issue === null ? ProblemActivityType::IssueUnlinked : ProblemActivityType::IssueCreated, [
                 'externalId' => $reference->externalId,
                 'url' => $reference->url,
             ]);
+
+            if ($issue === null) {
+                throw new IssueException(__('The issue connection changed while the issue was created. Its link is in the history.'));
+            }
+
             $this->clearError($connection);
 
             return $issue;
@@ -92,6 +90,30 @@ final readonly class IssueService
         if ($connection->last_error !== null) {
             $connection->update(['last_error' => null]);
         }
+    }
+
+    /**
+     * Return null when the connection leads to another place by now, where the number belongs to a different issue.
+     */
+    private function link(Problem $problem, IssueConnection $connection, IssueReference $reference): ?ProblemIssue
+    {
+        return DB::transaction(function () use ($problem, $connection, $reference): ?ProblemIssue {
+            $current = IssueConnection::query()->lockForUpdate()->find($connection->id);
+
+            if ($current?->type !== $connection->type || $current->config != $connection->config) {
+                return null;
+            }
+
+            return ProblemIssue::query()->create([
+                'problem_id' => $problem->id,
+                'issue_connection_id' => $connection->id,
+                'external_id' => $reference->externalId,
+                'url' => $reference->url,
+                'is_open' => $reference->isOpen,
+                'reported_occurrences' => $problem->occurrences,
+                'synced_at' => now(),
+            ]);
+        });
     }
 
     private function connectionOf(Problem $problem): IssueConnection

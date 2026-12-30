@@ -47,7 +47,7 @@ class Workspace extends Model
     /** @return BelongsToMany<User, $this> */
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'memberships')->withPivot('role');
+        return $this->belongsToMany(User::class, 'memberships')->withPivot('role')->wherePivotNull('invited_at');
     }
 
     /**

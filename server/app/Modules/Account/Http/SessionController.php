@@ -7,6 +7,7 @@ namespace App\Modules\Account\Http;
 use App\Http\Api\Resources\AccountResource;
 use App\Modules\Account\Actions\InstallFirstWorkspace;
 use App\Modules\Account\Oidc\OidcSettings;
+use App\Modules\Account\Support\MailDelivery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -26,6 +27,7 @@ final readonly class SessionController
             'user' => $user === null ? null : AccountResource::user($user),
             'workspaces' => $user === null ? [] : AccountResource::workspaces($user),
             'oidc' => ['enabled' => $this->oidc->isEnabled(), 'label' => $this->oidc->label],
+            'mailEnabled' => MailDelivery::isConfigured(),
             'setupRequired' => $user === null && $this->installer->isRequired(),
         ]);
     }

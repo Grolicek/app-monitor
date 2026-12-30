@@ -35,6 +35,8 @@ return [
         'pushHostName' => 'Názov hostiteľa v Zabbixe',
     ],
 
+    'secret_again' => 'Adresa sa zmenila, preto znova zadajte: :field',
+
     'name' => [
         'project' => 'Názov projektu',
         'environment' => 'Názov prostredia',

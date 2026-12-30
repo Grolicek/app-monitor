@@ -119,6 +119,48 @@ it('accepts an invited member', function () {
     expect($this->user->refresh()->isPending())->toBeFalse();
 });
 
+it('never links an account whose address nobody confirmed', function () {
+    $this->user->forceFill(['email_verified_at' => null])->save();
+
+    signInWith()->assertRedirect('/login?error=oidc_unverified_account');
+    $this->assertGuest();
+    expect($this->user->refresh()->oidc_subject)->toBeNull();
+});
+
+it('keeps an account that is linked already', function () {
+    $this->user->forceFill(['email_verified_at' => null, 'oidc_issuer' => ISSUER, 'oidc_subject' => 'person-1'])->save();
+
+    signInWith()->assertRedirect('/');
+    $this->assertAuthenticatedAs($this->user);
+});
+
+it('confirms the address of an invited member and opens every invitation', function () {
+    $this->user->forceFill(['invited_at' => now(), 'email_verified_at' => null])->save();
+    Membership::query()->update(['invited_at' => now()]);
+
+    signInWith()->assertRedirect('/');
+    expect($this->user->refresh()->email_verified_at)->not->toBeNull()->and($this->user->activeMemberships()->count())->toBe(1);
+});
+
+it('lets a person with an account sign in to an open invitation', function () {
+    Membership::query()->update(['invited_at' => now()]);
+
+    signInWith()->assertRedirect('/');
+    expect($this->user->activeMemberships()->count())->toBe(0);
+});
+
+it('returns to a page of this server only', function (string $next, string $expected) {
+    provider(fn () => '');
+    $this->get('/auth/oidc/redirect?'.http_build_query(['next' => $next]));
+
+    expect(session('url.intended'))->toBe($expected === '' ? null : $expected);
+})->with([
+    ['/invitations/3?expires=1&signature=a', '/invitations/3?expires=1&signature=a'],
+    ['//evil.example.com', ''],
+    ['/\\evil.example.com', ''],
+    ['https://evil.example.com', ''],
+]);
+
 it('refuses an identity it cannot trust', function (array $changes, string $error, string $reason) {
     Log::spy();
     signInWith($changes)->assertRedirect("/login?error={$error}");

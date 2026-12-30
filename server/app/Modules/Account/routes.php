@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Account\Http\EmailConfirmationController;
 use App\Modules\Account\Http\InvitationController;
 use App\Modules\Account\Http\OidcController;
 use App\Modules\Account\Http\SessionController;
@@ -13,6 +14,12 @@ Route::middleware('web')->group(function (): void {
         Route::get('session', SessionController::class);
 
         Route::post('setup', SetupController::class)->middleware('throttle:setup');
+
+        Route::middleware(['auth', 'throttle:account'])->prefix('email-confirmation')->group(function (): void {
+            Route::post('/', [EmailConfirmationController::class, 'confirm'])->middleware('signed:relative')->name('email-confirmation.confirm');
+            Route::delete('/', [EmailConfirmationController::class, 'cancel']);
+            Route::post('mail', [EmailConfirmationController::class, 'sendAgain']);
+        });
 
         Route::middleware(['signed:relative', 'throttle:setup'])->whereNumber('membership')->group(function (): void {
             Route::get('invitations/{membership}', [InvitationController::class, 'show'])->name('invitations.show');

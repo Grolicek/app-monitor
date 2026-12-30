@@ -4,24 +4,23 @@ import { computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '@/api/client';
 import { account } from '@/api/endpoints';
+import SignedInInvitation from '@/components/account/SignedInInvitation.vue';
 import FormShell from '@/components/ui/FormShell.vue';
 import LoadingState from '@/components/ui/LoadingState.vue';
 import PasswordField from '@/components/ui/PasswordField.vue';
 import TextField from '@/components/ui/TextField.vue';
 import { fieldId, useForm } from '@/composables/useForm';
 import { setPageTitle } from '@/composables/usePageTitle';
-import { loadSession } from '@/composables/useSession';
+import { currentSession, loadSession } from '@/composables/useSession';
 import { useText } from '@/i18n';
+import { proofOf } from '@/lib/links';
 import { missing, PASSWORD_MINIMUM, passwordProblem } from '@/lib/rules';
 
 const { t, format } = useText();
 const route = useRoute();
 const router = useRouter();
 const id = computed(() => String(route.params.invitation));
-const proof = computed(() => ({
-    expires: String(route.query.expires ?? ''),
-    signature: String(route.query.signature ?? ''),
-}));
+const proof = computed(() => proofOf(route.query));
 const invitation = useQuery({
     queryKey: ['invitation', id, proof],
     queryFn: () => account.invitation(id.value, proof.value),
@@ -41,11 +40,19 @@ const form = useForm({
     },
     showsInTitle: true,
     save: async (values) => {
-        await account.acceptInvitation(id.value, proof.value, { ...values, password_confirmation: values.password });
-        await loadSession();
-        await router.push({ name: 'home' });
+        await accept({ ...values, password_confirmation: values.password });
     },
 });
+
+async function accept(body: object): Promise<void> {
+    const before = currentSession()?.workspaces.map((workspace) => workspace.id) ?? [];
+    await account.acceptInvitation(id.value, proof.value, body);
+    const { workspaces } = await loadSession();
+    const joined = workspaces.find((workspace) => !before.includes(workspace.id));
+    await router.push(
+        joined === undefined ? { name: 'home' } : { name: 'overview', params: { workspace: joined.slug } },
+    );
+}
 
 watch(
     () => invitation.data.value,
@@ -65,31 +72,38 @@ setPageTitle(() => t('invitation.page'));
             <h1 class="text-3xl font-semibold">
                 {{ t('invitation.title', { name: invitation.data.value.workspaceName }) }}
             </h1>
-            <p class="mt-3 mb-7 text-ink-2">
-                {{
-                    t('invitation.text', {
-                        email: invitation.data.value.email,
-                        time: format.moment(invitation.data.value.expiresAt),
-                    })
-                }}
-            </p>
-            <FormShell :form="form" :action="t('invitation.action')">
-                <TextField
-                    :id="fieldId(form.id, 'name')"
-                    v-model="form.values.name"
-                    :label="t('field.yourName')"
-                    autocomplete="name"
-                    :error="form.errors.name"
-                />
-                <PasswordField
-                    :id="fieldId(form.id, 'password')"
-                    v-model="form.values.password"
-                    :label="t('field.choosePassword')"
-                    :hint="t('field.passwordHint', { n: PASSWORD_MINIMUM })"
-                    autocomplete="new-password"
-                    :error="form.errors.password"
-                />
-            </FormShell>
+            <SignedInInvitation
+                v-if="invitation.data.value.hasAccount"
+                :invitation="invitation.data.value"
+                :accept="accept"
+            />
+            <template v-else>
+                <p class="mt-3 mb-7 text-ink-2">
+                    {{
+                        t('invitation.text', {
+                            email: invitation.data.value.email,
+                            time: format.moment(invitation.data.value.expiresAt),
+                        })
+                    }}
+                </p>
+                <FormShell :form="form" :action="t('invitation.action')">
+                    <TextField
+                        :id="fieldId(form.id, 'name')"
+                        v-model="form.values.name"
+                        :label="t('field.yourName')"
+                        autocomplete="name"
+                        :error="form.errors.name"
+                    />
+                    <PasswordField
+                        :id="fieldId(form.id, 'password')"
+                        v-model="form.values.password"
+                        :label="t('field.choosePassword')"
+                        :hint="t('field.passwordHint', { n: PASSWORD_MINIMUM })"
+                        autocomplete="new-password"
+                        :error="form.errors.password"
+                    />
+                </FormShell>
+            </template>
         </template>
         <div v-else-if="invitation.error.value" role="alert">
             <h1 class="text-3xl font-semibold">{{ t(isUsed ? 'invitation.usedTitle' : 'invitation.brokenTitle') }}</h1>

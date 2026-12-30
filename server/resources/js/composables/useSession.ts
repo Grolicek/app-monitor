@@ -46,6 +46,7 @@ export function useSession() {
         session,
         user: computed(() => session.value?.user ?? null),
         workspaces: computed(() => session.value?.workspaces ?? []),
+        mailEnabled: computed(() => session.value?.mailEnabled ?? false),
         productName: computed(() => session.value?.product.name ?? injectedProductName()),
     };
 }

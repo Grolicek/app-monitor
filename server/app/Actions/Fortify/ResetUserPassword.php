@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Actions\Fortify;
 
 use App\Models\User;
+use App\Modules\Account\Actions\ProvenAddress;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
 
-final class ResetUserPassword implements ResetsUserPasswords
+final readonly class ResetUserPassword implements ResetsUserPasswords
 {
+    public function __construct(private ProvenAddress $address) {}
+
     /** @param  array<string, mixed>  $input */
     public function reset(User $user, array $input): void
     {
@@ -17,7 +20,8 @@ final class ResetUserPassword implements ResetsUserPasswords
 
         $user->forceFill([
             'password' => $input['password'],
-            'invited_at' => null,
-        ])->save();
+            'pending_email' => null,
+        ]);
+        $this->address->record($user);
     }
 }

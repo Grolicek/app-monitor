@@ -1,3 +1,8 @@
+<script lang="ts">
+/** Whether secrets are stored for this address, for an earlier one, or not at all. */
+export type SecretState = 'none' | 'kept' | 'expired';
+</script>
+
 <script setup lang="ts">
 import type { ModuleField, ModuleForm } from '@/api/types';
 import ScopeField from '@/components/settings/ScopeField.vue';
@@ -12,15 +17,15 @@ import { useText } from '@/i18n';
 import type { ConfigDraft } from '@/lib/modules';
 import { humanize } from '@/lib/words';
 
-defineProps<{ formId: string; module: ModuleForm; errors: Record<string, string>; isNew: boolean }>();
+defineProps<{ formId: string; module: ModuleForm; errors: Record<string, string>; secrets: SecretState }>();
 const draft = defineModel<ConfigDraft>({ required: true });
 const { t, te, known } = useText();
 
 const labelOf = (field: ModuleField): string => known(`module.field.${field.name}`, humanize(field.name));
 
-function hintOf(module: ModuleForm, field: ModuleField, isNew: boolean): string | undefined {
-    if (field.type === 'secret' && !isNew) {
-        return t('module.secretKept');
+function hintOf(module: ModuleForm, field: ModuleField, secrets: SecretState): string | undefined {
+    if (field.type === 'secret' && secrets !== 'none') {
+        return t(secrets === 'kept' ? 'module.secretKept' : 'module.secretAgain');
     }
 
     const specific = `module.hint.${module.key}_${field.name}`;
@@ -46,7 +51,7 @@ function widthOf(field: ModuleField): FieldWidth {
                 :id="fieldId(formId, `config.${field.name}`)"
                 v-model="draft[field.name] as boolean"
                 :label="labelOf(field)"
-                :hint="hintOf(module, field, isNew)"
+                :hint="hintOf(module, field, secrets)"
             />
             <ScopeField
                 v-else-if="field.type === 'project_list' || field.type === 'environment_list'"
@@ -61,7 +66,7 @@ function widthOf(field: ModuleField): FieldWidth {
                 :id="fieldId(formId, `config.${field.name}`)"
                 v-model="draft[field.name] as string"
                 :label="labelOf(field)"
-                :hint="hintOf(module, field, isNew)"
+                :hint="hintOf(module, field, secrets)"
                 :error="errors[`config.${field.name}`]"
                 :rows="3"
             />
@@ -70,7 +75,7 @@ function widthOf(field: ModuleField): FieldWidth {
                 :id="fieldId(formId, `config.${field.name}`)"
                 v-model="draft[field.name] as string"
                 :label="labelOf(field)"
-                :hint="hintOf(module, field, isNew)"
+                :hint="hintOf(module, field, secrets)"
                 :error="errors[`config.${field.name}`]"
                 :optional="!field.required"
                 autocomplete="off"
@@ -80,7 +85,7 @@ function widthOf(field: ModuleField): FieldWidth {
                 :id="fieldId(formId, `config.${field.name}`)"
                 v-model="draft[field.name] as string"
                 :label="labelOf(field)"
-                :hint="hintOf(module, field, isNew)"
+                :hint="hintOf(module, field, secrets)"
                 :error="errors[`config.${field.name}`]"
                 :options="
                     (field.options ?? []).map((option) => ({
@@ -94,7 +99,7 @@ function widthOf(field: ModuleField): FieldWidth {
                 :id="fieldId(formId, `config.${field.name}`)"
                 v-model="draft[field.name] as string"
                 :label="labelOf(field)"
-                :hint="hintOf(module, field, isNew)"
+                :hint="hintOf(module, field, secrets)"
                 :error="errors[`config.${field.name}`]"
                 :optional="!field.required"
                 :type="field.type === 'url' ? 'url' : 'text'"

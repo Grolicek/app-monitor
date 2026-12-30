@@ -74,6 +74,9 @@ final class AccountServiceProvider extends ServiceProvider
         RateLimiter::for('account', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('account:'.($request->user()->id ?? $request->ip())));
 
+        RateLimiter::for('invitations', fn (Request $request): Limit => Limit::perHour(60)
+            ->by('invitations:'.($request->user()->id ?? $request->ip())));
+
         RateLimiter::for('setup', fn (Request $request): Limit => Limit::perMinute(20)->by('setup:'.$request->ip()));
     }
 }

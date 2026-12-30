@@ -13,6 +13,23 @@ final class GitLabApi
     {
         $project = rawurlencode((string) $config['project']);
 
-        return rtrim((string) $config['baseUrl'], '/')."/api/v4/projects/{$project}/{$path}";
+        return self::baseUrl($config)."/projects/{$project}/{$path}";
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    public static function baseUrl(array $config): string
+    {
+        return rtrim((string) $config['baseUrl'], '/').'/api/v4';
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @return array<string, string>
+     */
+    public static function headers(array $config): array
+    {
+        return ['PRIVATE-TOKEN' => (string) $config['token']];
     }
 }

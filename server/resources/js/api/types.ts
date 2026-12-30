@@ -16,6 +16,8 @@ export interface User {
     id: number;
     name: string;
     email: string;
+    isEmailConfirmed: boolean;
+    pendingEmail: string | null;
     locale: Locale;
     twoFactorEnabled: boolean;
 }
@@ -32,6 +34,7 @@ export interface Session {
     user: User | null;
     workspaces: WorkspaceAccess[];
     oidc: { enabled: boolean; label: string | null };
+    mailEnabled: boolean;
     setupRequired: boolean;
 }
 
@@ -277,6 +280,7 @@ export interface ModuleField {
     required: boolean;
     options?: string[];
     default?: ConfigValue;
+    isAddress?: boolean;
 }
 
 export interface ModuleForm {
@@ -349,9 +353,15 @@ export interface WorkspaceSettings {
     digestTime: string;
 }
 
+export interface InvitedMember extends Member {
+    inviteUrl: string | null;
+    isMailed: boolean;
+}
+
 export interface Invitation {
     workspaceName: string;
     name: string;
     email: string;
+    hasAccount: boolean;
     expiresAt: string;
 }

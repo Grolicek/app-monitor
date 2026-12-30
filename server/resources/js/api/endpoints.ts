@@ -1,4 +1,4 @@
-import { request, requestData, withQuery } from './client';
+import { request, requestData, withQuery, type Query } from './client';
 import type {
     Channel,
     Check,
@@ -9,6 +9,7 @@ import type {
     GroupSort,
     GroupSummary,
     Invitation,
+    InvitedMember,
     IssueConnection,
     Locale,
     Member,
@@ -64,12 +65,15 @@ export const account = {
     setup: (body: object) => request<unknown>('POST', '/api/v1/setup', body),
     forgotPassword: (email: string) => request<unknown>('POST', '/forgot-password', { email }),
     resetPassword: (body: object) => request<unknown>('POST', '/reset-password', body),
-    invitation: (id: string, query: { expires: string; signature: string }) =>
+    invitation: (id: string, query: Query) =>
         requestData<Invitation>('GET', withQuery(`/api/v1/invitations/${id}`, query)),
-    acceptInvitation: (id: string, query: { expires: string; signature: string }, body: object) =>
+    acceptInvitation: (id: string, query: Query, body: object) =>
         request<undefined>('POST', withQuery(`/api/v1/invitations/${id}`, query), body),
     updateProfile: (body: { name: string; email: string; locale: Locale; current_password?: string }) =>
         request<unknown>('PUT', '/user/profile-information', body),
+    confirmEmail: (query: Query) => request<undefined>('POST', withQuery('/api/v1/email-confirmation', query)),
+    mailConfirmation: () => request<undefined>('POST', '/api/v1/email-confirmation/mail'),
+    cancelEmailChange: () => request<undefined>('DELETE', '/api/v1/email-confirmation'),
     updatePassword: (body: object) => request<unknown>('PUT', '/user/password', body),
     confirmPassword: (password: string) => request<unknown>('POST', '/user/confirm-password', { password }),
     enableTwoFactor: () => request<unknown>('POST', '/user/two-factor-authentication'),
@@ -211,7 +215,7 @@ export function workspaceApi(workspace: string) {
         members: async (signal?: AbortSignal) =>
             (await request<Page<Member>>('GET', `${root}/members`, undefined, signal)).data,
         createMember: (body: { name: string; email: string; role: Role }) =>
-            requestData<Member & { inviteUrl: string | null }>('POST', `${root}/members`, body),
+            requestData<InvitedMember>('POST', `${root}/members`, body),
         updateMember: (id: number, body: { role: Role }) => requestData<Member>('PATCH', `${root}/members/${id}`, body),
         deleteMember: (id: number) => request<undefined>('DELETE', `${root}/members/${id}`),
 

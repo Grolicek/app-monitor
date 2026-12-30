@@ -16,6 +16,8 @@ final class AccountResource
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
+            'isEmailConfirmed' => $user->email_verified_at !== null,
+            'pendingEmail' => $user->pending_email,
             'locale' => $user->locale,
             'twoFactorEnabled' => $user->hasEnabledTwoFactorAuthentication(),
         ];
@@ -24,7 +26,7 @@ final class AccountResource
     /** @return list<array<string, mixed>> */
     public static function workspaces(User $user): array
     {
-        return array_values($user->memberships()
+        return array_values($user->activeMemberships()
             ->with('workspace')
             ->get()
             ->sortBy('workspace.name')
@@ -50,7 +52,7 @@ final class AccountResource
             'id' => $membership->id,
             'user' => ['id' => $membership->user->id, 'name' => $membership->user->name, 'email' => $membership->user->email],
             'role' => $membership->role->value,
-            'isPending' => $membership->user->isPending(),
+            'isPending' => $membership->isPending(),
         ];
     }
 }

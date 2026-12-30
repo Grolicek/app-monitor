@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Issues\Jobs;
 
+use App\Core\Contracts\IssueTracker;
 use App\Core\Enums\ProblemState;
 use App\Models\IssueConnection;
 use App\Models\ProblemIssue;
@@ -23,6 +24,8 @@ final class SyncIssues implements ShouldBeUnique, ShouldQueue
     private const int ISSUES_PER_RUN = 100;
 
     private const int SECONDS_PER_RUN = 50;
+
+    private const int FAILURES_BEFORE_PAUSE = 5;
 
     public int $tries = 1;
 
@@ -54,23 +57,47 @@ final class SyncIssues implements ShouldBeUnique, ShouldQueue
     {
         $tracker = $issues->tracker($connection);
         $deadline = now()->addSeconds(self::SECONDS_PER_RUN);
+        $failuresInARow = 0;
+        $isReached = false;
+        $lastFailure = null;
 
-        try {
-            foreach ($this->leastRecentlySynced($connection) as $issue) {
-                if ($deadline->isPast()) {
-                    return;
-                }
-
-                $reference = $tracker->find($connection->config, $issue->external_id);
-                $issue->update(['is_open' => $reference !== null && $reference->isOpen, 'synced_at' => now()]);
+        foreach ($this->leastRecentlySynced($connection) as $issue) {
+            if ($deadline->isPast() || $failuresInARow >= self::FAILURES_BEFORE_PAUSE) {
+                break;
             }
-        } catch (IssueException $exception) {
-            $connection->update(['last_error' => $exception->getMessage()]);
 
-            return;
+            try {
+                $this->read($tracker, $connection, $issue);
+                $isReached = true;
+                $failuresInARow = 0;
+            } catch (IssueException $exception) {
+                $lastFailure = $exception;
+                $failuresInARow++;
+            }
         }
 
-        $issues->clearError($connection);
+        if ($isReached) {
+            $issues->clearError($connection);
+        } elseif ($lastFailure !== null) {
+            $connection->update(['last_error' => $lastFailure->getMessage()]);
+        }
+    }
+
+    /**
+     * The time is kept even after a failure, so one unreadable issue waits its turn like every other.
+     *
+     * @throws IssueException
+     */
+    private function read(IssueTracker $tracker, IssueConnection $connection, ProblemIssue $issue): void
+    {
+        $changes = ['synced_at' => now()];
+
+        try {
+            $reference = $tracker->find($connection->config, $issue->external_id);
+            $changes += ['is_open' => $reference->isOpen ?? false, 'url' => $reference->url ?? $issue->url];
+        } finally {
+            $issue->update($changes);
+        }
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Core\Contracts\IssueTracker;
 use App\Core\ModuleRegistry;
 use App\Models\Environment;
 use App\Models\Workspace;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -56,7 +57,7 @@ final readonly class ModuleConfig
     }
 
     /**
-     * A secret sent as null keeps the stored value.
+     * A secret sent as null keeps the stored value, but it never follows a changed address on its own.
      *
      * @param  class-string  $contract
      * @param  array<string, mixed>  $input
@@ -66,15 +67,24 @@ final readonly class ModuleConfig
     public function validate(Workspace $workspace, string $contract, string $type, array $input, array $stored = []): array
     {
         $module = $this->registry->all($contract)[$type];
-        $rules = $module::rules();
+        $keptSecrets = [];
 
         foreach ($this->forms->namesOfType($module, 'secret') as $secret) {
             if (($input[$secret] ?? null) === null && isset($stored[$secret])) {
                 $input[$secret] = $stored[$secret];
+                $keptSecrets[] = $secret;
             }
         }
 
-        $validator = Validator::make($input, $rules, attributes: __('fields.module'));
+        $validator = Validator::make($input, $module::rules(), attributes: __('fields.module'));
+
+        if ($keptSecrets !== [] && $this->hasNewAddress($module, $stored, $input)) {
+            $validator->after(function (ValidatorContract $validator) use ($keptSecrets): void {
+                foreach ($keptSecrets as $secret) {
+                    $validator->errors()->add($secret, __('fields.secret_again', ['field' => __("fields.module.{$secret}")]));
+                }
+            });
+        }
 
         if ($validator->fails()) {
             throw ValidationException::withMessages(Arr::prependKeysWith($validator->errors()->toArray(), 'config.'));
@@ -91,6 +101,59 @@ final readonly class ModuleConfig
         }
 
         return $config;
+    }
+
+    /**
+     * Whether two configurations of the same module lead to different places. Every address and every required value
+     * counts, for example the path of a project.
+     *
+     * @param  class-string  $contract
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     */
+    public function leadsElsewhere(string $contract, string $type, array $before, array $after): bool
+    {
+        $fields = array_filter(
+            $this->forms->fields($this->registry->all($contract)[$type]),
+            fn (array $field): bool => $field['type'] !== 'secret' && ($field['required'] || isset($field['isAddress'])),
+        );
+
+        return $this->differs($fields, $before, $after);
+    }
+
+    /**
+     * @param  class-string  $module
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     */
+    private function hasNewAddress(string $module, array $before, array $after): bool
+    {
+        $addresses = array_filter($this->forms->fields($module), fn (array $field): bool => isset($field['isAddress']));
+
+        return $this->differs($addresses, $before, $after);
+    }
+
+    /**
+     * @param  array<array<string, mixed>>  $fields
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     */
+    private function differs(array $fields, array $before, array $after): bool
+    {
+        foreach ($fields as $field) {
+            $default = $field['default'] ?? null;
+
+            if ($this->comparable($before[$field['name']] ?? $default) !== $this->comparable($after[$field['name']] ?? $default)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function comparable(mixed $value): string
+    {
+        return is_scalar($value) ? rtrim((string) $value, '/') : (string) json_encode($value);
     }
 
     /** @param  array<mixed>  $projectIds */

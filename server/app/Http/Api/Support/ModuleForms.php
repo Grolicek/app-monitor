@@ -29,13 +29,16 @@ final class ModuleForms
 
             $fieldRules = $this->ruleList($fieldRules);
             $options = $this->options($fieldRules);
-            $fields[] = [
+            $field = [
                 'name' => $name,
                 'type' => $this->type($name, $fieldRules, $this->ruleList($rules["{$name}.*"] ?? []), $options),
                 'required' => in_array('required', $fieldRules, true),
                 ...($options === null ? [] : ['options' => $options]),
                 ...($corrections[$name] ?? []),
             ];
+            $isAddress = $this->isAddress($field);
+            unset($field['isAddress']);
+            $fields[] = $isAddress ? [...$field, 'isAddress' => true] : $field;
         }
 
         return $fields;
@@ -48,6 +51,13 @@ final class ModuleForms
     public function namesOfType(string $module, string $type): array
     {
         return array_column(array_filter($this->fields($module), fn (array $field): bool => $field['type'] === $type), 'name');
+    }
+
+    /** @param  array<string, mixed>  $field */
+    private function isAddress(array $field): bool
+    {
+        return $field['isAddress']
+            ?? ($field['type'] === 'url' || preg_match('/(host|port|server|endpoint)$/i', $field['name']) === 1);
     }
 
     /** @return list<mixed> */

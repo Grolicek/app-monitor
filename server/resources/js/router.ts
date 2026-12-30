@@ -103,6 +103,11 @@ export function createAppRouter() {
                         meta: { isOpen: true },
                     },
                     {
+                        path: 'confirm-email',
+                        name: 'confirm-email',
+                        component: () => import('./pages/guest/ConfirmEmailPage.vue'),
+                    },
+                    {
                         path: 'unreachable',
                         name: 'unreachable',
                         component: () => import('./pages/guest/UnreachablePage.vue'),

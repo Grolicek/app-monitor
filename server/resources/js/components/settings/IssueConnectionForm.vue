@@ -47,6 +47,7 @@ async function remove(): Promise<void> {
                 <p v-if="saved?.lastError" class="mb-5 max-w-prose text-critical">
                     {{ t('issue.lastError', { reason: saved.lastError }) }}
                 </p>
+                <p v-if="saved" class="mb-5 max-w-prose text-ink-2">{{ t('issue.moveText') }}</p>
                 <ModuleRecordForm
                     :key="saved?.type ?? 'new'"
                     :modules="data.issueTrackers"

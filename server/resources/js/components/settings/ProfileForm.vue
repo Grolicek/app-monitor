@@ -13,7 +13,7 @@ import { useText } from '@/i18n';
 import { emailProblem, missing } from '@/lib/rules';
 
 const { t } = useText();
-const { user } = useSession();
+const { user, mailEnabled } = useSession();
 const { succeed } = useNotice();
 const form = useForm({
     values: {
@@ -29,21 +29,23 @@ const form = useForm({
             changesEmail(values.email) ? missing(values.current_password, t('field.missingCurrentPassword')) : null,
     },
     save: async (values) => {
+        const newEmail = changesEmail(values.email) ? values.email.trim() : null;
         await account.updateProfile({
             name: values.name.trim(),
             email: values.email.trim(),
             locale: values.locale as Locale,
-            ...(changesEmail(values.email) ? { current_password: values.current_password } : {}),
+            ...(newEmail === null ? {} : { current_password: values.current_password }),
         });
         await loadSession();
         form.values.current_password = '';
-        succeed(t('account.profileSaved'));
+        form.values.email = user.value?.email ?? '';
+        succeed(newEmail === null ? t('account.profileSaved') : t('account.linkSent', { email: newEmail }));
     },
 });
 const asksForPassword = computed(() => changesEmail(form.values.email));
 
 function changesEmail(value: string): boolean {
-    return value.trim() !== user.value?.email;
+    return value.trim().toLowerCase() !== user.value?.email.toLowerCase();
 }
 </script>
 
@@ -64,6 +66,8 @@ function changesEmail(value: string): boolean {
             autocomplete="email"
             autocapitalize="none"
             spellcheck="false"
+            :readonly="!mailEnabled"
+            :hint="mailEnabled ? undefined : t('account.emailNeedsMail')"
             :error="form.errors.email"
         />
         <PasswordField

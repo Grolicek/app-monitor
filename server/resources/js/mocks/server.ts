@@ -2,7 +2,8 @@ import type { HealthFinding, ProblemState, ProblemSummary } from '@/api/types';
 import { isLocale, preferredLocale } from '@/i18n';
 import * as fixtures from './fixtures';
 
-export type MockScenario = 'unhealthy' | 'broken' | 'warning' | 'calm' | 'handled' | 'empty' | 'guest' | 'setup';
+export type MockScenario =
+    'pending' | 'nomail' | 'unhealthy' | 'broken' | 'warning' | 'calm' | 'handled' | 'empty' | 'guest' | 'setup';
 
 function json(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -21,7 +22,15 @@ function sessionFor(scenario: MockScenario): Response {
 
     return json({
         ...fixtures.session,
-        user: isGuest || user === null ? null : { ...user, locale: isLocale(locale) ? locale : 'en' },
+        user:
+            isGuest || user === null
+                ? null
+                : {
+                      ...user,
+                      locale: isLocale(locale) ? locale : 'en',
+                      pendingEmail: scenario === 'pending' ? 'jana@example.com' : null,
+                  },
+        mailEnabled: scenario !== 'nomail',
         workspaces: isGuest ? [] : fixtures.session.workspaces,
         setupRequired: scenario === 'setup',
     });
@@ -106,7 +115,7 @@ function readWorkspace(scenario: MockScenario, path: string, url: URL): Response
         case '/projects/@':
             return record(fixtures.projects.find((project) => path.endsWith(project.slug)));
         case '/projects/@/issue-connection':
-            return json({ data: null });
+            return json({ data: scenario === 'empty' ? null : fixtures.issueConnection });
         case '/environments/#':
             return record(fixtures.environment(id));
         case '/environments/#/metrics':
@@ -138,7 +147,7 @@ function readWorkspace(scenario: MockScenario, path: string, url: URL): Response
     }
 }
 
-function writeWorkspace(path: string, method: string): Response {
+function writeWorkspace(scenario: MockScenario, path: string, method: string): Response {
     const action = /^\/problems\/(\d+)\/(\w+)$/.exec(path);
 
     if (action !== null) {
@@ -160,7 +169,8 @@ function writeWorkspace(path: string, method: string): Response {
     if (path === '/members') {
         return record({
             ...fixtures.members[2],
-            inviteUrl: `${window.location.origin}/invitations/3?expires=1&signature=abc`,
+            inviteUrl: scenario === 'nomail' ? `${window.location.origin}/invitations/3?expires=1&signature=abc` : null,
+            isMailed: scenario !== 'nomail',
         });
     }
 
@@ -176,7 +186,7 @@ export function answer(scenario: MockScenario, url: URL, init: RequestInit): Res
     const inside = /^\/api\/v1\/workspaces\/[^/]+(\/.*)$/.exec(url.pathname)?.[1];
 
     if (inside !== undefined) {
-        return method === 'GET' ? readWorkspace(scenario, inside, url) : writeWorkspace(inside, method);
+        return method === 'GET' ? readWorkspace(scenario, inside, url) : writeWorkspace(scenario, inside, method);
     }
 
     if (url.pathname === '/api/v1/session') {
@@ -188,7 +198,8 @@ export function answer(scenario: MockScenario, url: URL, init: RequestInit): Res
             ? record({
                   workspaceName: 'Acme',
                   name: 'Eva Horváthová',
-                  email: 'eva@example.com',
+                  email: url.pathname.endsWith('/4') ? 'demo@example.com' : 'eva@example.com',
+                  hasAccount: !url.pathname.endsWith('/3'),
                   expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
               })
             : done();

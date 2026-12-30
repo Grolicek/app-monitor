@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace App\Modules\Account\Oidc;
 
 use App\Models\User;
+use App\Modules\Account\Actions\ProvenAddress;
 use Laravel\Socialite\Two\User as OidcUser;
 
 final readonly class LinkOidcUser
 {
-    public function __construct(private OidcSettings $settings) {}
+    public function __construct(private OidcSettings $settings, private ProvenAddress $address) {}
 
     /**
-     * Find the member this identity belongs to and link both on the first sign in.
+     * Find the member this identity belongs to and link both on the first sign in. An account whose address nobody
+     * confirmed may belong to a different person, so it is never linked.
      */
     public function handle(OidcUser $identity): User
     {
@@ -29,7 +31,6 @@ final readonly class LinkOidcUser
         $user->forceFill([
             'oidc_issuer' => $this->settings->issuer,
             'oidc_subject' => $subject,
-            'invited_at' => null,
         ])->save();
 
         return $user;
@@ -46,6 +47,16 @@ final readonly class LinkOidcUser
         $user = User::query()->where('email', mb_strtolower($identity->getEmail()))->first();
         $belongsToAnotherIdentity = $user?->oidc_issuer === $this->settings->issuer;
 
-        return $belongsToAnotherIdentity ? null : $user;
+        if ($user === null || $belongsToAnotherIdentity) {
+            return null;
+        }
+
+        if ($user->isPending()) {
+            $this->address->record($user);
+        } elseif ($user->email_verified_at === null) {
+            throw new OidcException('The address of the account is not confirmed', OidcException::UNVERIFIED_ACCOUNT);
+        }
+
+        return $user;
     }
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { Member, Role } from '@/api/types';
+import type { InvitedMember, Member, Role } from '@/api/types';
 import MemberForm from '@/components/settings/MemberForm.vue';
 import AppDialog from '@/components/ui/AppDialog.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
@@ -18,7 +18,7 @@ import { useText } from '@/i18n';
 const ROLES: Role[] = ['viewer', 'member', 'owner'];
 const { t } = useText();
 const { api } = useWorkspace();
-const { user } = useSession();
+const { user, mailEnabled } = useSession();
 const { refresh, attempt } = useRefresh();
 const { succeed } = useNotice();
 const members = usePolling({ key: ['members'], load: (client, signal) => client.members(signal), every: false });
@@ -29,14 +29,15 @@ const removed = ref<Member | null>(null);
 const invitation = ref<{ name: string; url: string } | null>(null);
 const roleOptions = computed(() => ROLES.map((role) => ({ value: role, label: t(`role.${role}`) })));
 
-function invited(name: string, url: string | null): void {
+function invited(member: InvitedMember): void {
+    const { name, email } = member.user;
     isInviting.value = false;
 
-    if (url === null) {
-        succeed(t('member.added', { name }));
-    } else {
-        invitation.value = { name, url };
+    if (member.inviteUrl !== null) {
+        invitation.value = { name, url: member.inviteUrl };
         isLinkOpen.value = true;
+    } else {
+        succeed(member.isMailed ? t('member.mailed', { email }) : t('member.waiting', { name }));
     }
 }
 
@@ -47,7 +48,7 @@ async function renewLink(member: Member): Promise<void> {
             email: member.user.email,
             role: member.role,
         });
-        invited(member.user.name, answer.inviteUrl);
+        invited(answer);
     });
 }
 
@@ -113,7 +114,8 @@ setPageTitle(() => t('settings.members'));
                         </div>
                         <div class="flex flex-wrap items-center gap-3">
                             <button v-if="member.isPending" type="button" class="btn" @click="renewLink(member)">
-                                {{ t('member.newLink') }}<span class="sr-only"> {{ member.user.name }}</span>
+                                {{ t(mailEnabled ? 'member.mailAgain' : 'member.newLink')
+                                }}<span class="sr-only"> {{ member.user.name }}</span>
                             </button>
                             <select
                                 class="control control-compact w-36"

@@ -13,6 +13,7 @@ final readonly class SelfCheck
         private Application $app,
         private SchedulerPulse $scheduler,
         private WaitingJobs $jobs,
+        private LateChecks $checks,
     ) {}
 
     /**
@@ -23,6 +24,11 @@ final readonly class SelfCheck
     public function findings(Workspace $workspace): array
     {
         $findings = $this->ofInstallation();
+        $lateChecks = $this->isMoving($findings) && ! $workspace->isDemo() ? $this->checks->find($workspace) : null;
+
+        if ($lateChecks !== null) {
+            array_unshift($findings, $lateChecks);
+        }
 
         if ($workspace->channels()->where('is_enabled', true)->doesntExist()) {
             $findings[] = new Finding(Finding::CHANNEL);
@@ -52,5 +58,15 @@ final readonly class SelfCheck
         }
 
         return $findings;
+    }
+
+    /**
+     * A stopped scheduler or queue already explains why no check runs.
+     *
+     * @param  list<Finding>  $findings
+     */
+    private function isMoving(array $findings): bool
+    {
+        return array_intersect(array_column($findings, 'key'), [Finding::SCHEDULER, Finding::QUEUE]) === [];
     }
 }

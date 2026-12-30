@@ -49,14 +49,27 @@ export function configOf(form: ModuleForm, draft: ConfigDraft): ModuleConfig {
     return Object.fromEntries(form.fields.map((field) => [field.name, savedValue(field, draft[field.name])]));
 }
 
+function comparable(field: ModuleField, value: ConfigValue): string {
+    return String(value ?? field.default ?? '').replace(/\/+$/, '');
+}
+
+/** A stored secret belongs to the address it was entered for, so the server asks for it again after a change. */
+export function hasNewAddress(form: ModuleForm, draft: ConfigDraft, saved: ModuleConfig): boolean {
+    return form.fields.some(
+        (field) =>
+            field.isAddress === true &&
+            comparable(field, savedValue(field, draft[field.name])) !== comparable(field, saved[field.name] ?? null),
+    );
+}
+
 export function hasWrongAddress(field: ModuleField, draft: ConfigDraft): boolean {
     const value = field.type === 'email_list' ? savedValue(field, draft[field.name]) : null;
 
     return Array.isArray(value) && value.some((address) => !/^[^\s@]+@[^\s@]+$/.test(String(address)));
 }
 
-export function isMissing(field: ModuleField, draft: ConfigDraft, isNew: boolean): boolean {
-    if (!field.required || field.type === 'boolean' || (field.type === 'secret' && !isNew)) {
+export function isMissing(field: ModuleField, draft: ConfigDraft, needsSecrets: boolean): boolean {
+    if (!field.required || field.type === 'boolean' || (field.type === 'secret' && !needsSecrets)) {
         return false;
     }
 

@@ -83,7 +83,7 @@ Route::middleware('role:owner')->group(function (): void {
     Route::delete('exports/{export}', [ExportController::class, 'destroy']);
     Route::post('exports/{export}/token', [ExportController::class, 'token']);
 
-    Route::post('members', [MemberController::class, 'store']);
+    Route::post('members', [MemberController::class, 'store'])->middleware('throttle:invitations');
     Route::patch('members/{membership}', [MemberController::class, 'update']);
     Route::delete('members/{membership}', [MemberController::class, 'destroy']);
 

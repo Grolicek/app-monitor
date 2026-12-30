@@ -7,6 +7,7 @@ import type {
     EventSummary,
     Export,
     GroupSummary,
+    IssueConnection,
     Member,
     MetricSeries,
     Modules,
@@ -821,7 +822,13 @@ const field = (
     type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'project_list' | 'environment_list',
     required = true,
     value?: string | number | boolean,
-) => ({ name, type, required, ...(value === undefined ? {} : { default: value }) });
+) => ({
+    name,
+    type,
+    required,
+    ...(value === undefined ? {} : { default: value }),
+    ...(type === 'url' || /(host|port)$/i.test(name) ? { isAddress: true } : {}),
+});
 export const modules: Modules = {
     channels: [
         { key: 'mail', fields: [field('addresses', 'email_list')] },
@@ -877,6 +884,12 @@ export const modules: Modules = {
             ],
         },
     ],
+};
+export const issueConnection: IssueConnection = {
+    type: 'gitlab',
+    config: { baseUrl: 'https://git.example.com', project: 'billing/api', token: null },
+    isEnabled: true,
+    lastError: null,
 };
 export const channels: Channel[] = [
     {
@@ -970,11 +983,20 @@ export const members: Member[] = [
 ];
 export const session: Session = {
     product: { name: 'Monitor', slug: 'monitor' },
-    user: { id: 1, name: 'Jana Demo', email: 'demo@example.com', locale: 'en', twoFactorEnabled: false },
+    user: {
+        id: 1,
+        name: 'Jana Demo',
+        email: 'demo@example.com',
+        isEmailConfirmed: true,
+        pendingEmail: null,
+        locale: 'en',
+        twoFactorEnabled: false,
+    },
     workspaces: [
         { id: 1, slug: 'acme', name: 'Acme', role: 'owner' },
         { id: 2, slug: 'side-project', name: 'Side project', role: 'member' },
     ],
     oidc: { enabled: true, label: 'Company account' },
+    mailEnabled: true,
     setupRequired: false,
 };

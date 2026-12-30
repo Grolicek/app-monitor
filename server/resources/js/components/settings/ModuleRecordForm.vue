@@ -8,10 +8,10 @@ import SelectField from '@/components/ui/SelectField.vue';
 import TextField from '@/components/ui/TextField.vue';
 import { fieldId, useForm, type Rules } from '@/composables/useForm';
 import { useText } from '@/i18n';
-import { configOf, draftOf, hasWrongAddress, isMissing, type ConfigDraft } from '@/lib/modules';
+import { configOf, draftOf, hasNewAddress, hasWrongAddress, isMissing, type ConfigDraft } from '@/lib/modules';
 import { missing } from '@/lib/rules';
 import { humanize } from '@/lib/words';
-import ModuleFields from './ModuleFields.vue';
+import ModuleFields, { type SecretState } from './ModuleFields.vue';
 import ScopeField from './ScopeField.vue';
 
 export interface ModuleRecord {
@@ -42,7 +42,6 @@ const props = withDefaults(
     { asks: () => [], services: () => [] },
 );
 const { t, known } = useText();
-const isNew = computed(() => props.saved === null);
 const type = ref(props.saved?.type ?? props.modules[0]?.key ?? '');
 const module = computed<ModuleForm>(
     () => props.modules.find((entry) => entry.key === type.value) ?? { key: type.value, fields: [] },
@@ -57,6 +56,14 @@ interface Values {
     isEscalation: boolean;
     interval: string;
     serviceId: string;
+}
+
+function storedSecrets(config: ConfigDraft): SecretState {
+    if (props.saved === null || props.saved.type !== type.value) {
+        return 'none';
+    }
+
+    return hasNewAddress(module.value, config, props.saved.config) ? 'expired' : 'kept';
 }
 
 const INTERVALS = ['30', '60', '300', '900', '3600', '86400'];
@@ -76,7 +83,7 @@ function rules(): Rules<Values> {
                 return null;
             }
 
-            if (isMissing(current, values.config, isNew.value || props.saved?.type !== type.value)) {
+            if (isMissing(current, values.config, storedSecrets(values.config) !== 'kept')) {
                 return t('module.missingField', { name: known(`module.field.${field.name}`, humanize(field.name)) });
             }
 
@@ -150,7 +157,7 @@ watch(type, () => {
             :form-id="form.id"
             :module="module"
             :errors="form.errors"
-            :is-new="isNew || saved?.type !== type"
+            :secrets="storedSecrets(form.values.config)"
         />
         <template v-if="asks.includes('recipients')">
             <ChoiceField

@@ -29,10 +29,16 @@ class User extends Authenticatable
         return $this->hasMany(Membership::class);
     }
 
+    /** @return HasMany<Membership, $this> */
+    public function activeMemberships(): HasMany
+    {
+        return $this->memberships()->whereNull('invited_at');
+    }
+
     /** @return BelongsToMany<Workspace, $this> */
     public function workspaces(): BelongsToMany
     {
-        return $this->belongsToMany(Workspace::class, 'memberships')->withPivot('role');
+        return $this->belongsToMany(Workspace::class, 'memberships')->withPivot('role')->wherePivotNull('invited_at');
     }
 
     public function isPending(): bool

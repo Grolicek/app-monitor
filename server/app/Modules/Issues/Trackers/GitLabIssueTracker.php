@@ -40,24 +40,24 @@ final readonly class GitLabIssueTracker implements DescribesFields, IssueTracker
 
     public function create(array $config, string $title, string $body): IssueReference
     {
-        return $this->reference($this->send($config, 'POST', 'issues', ['title' => $title, 'description' => $body]));
+        return $this->reference($this->client->send('POST', GitLabApi::projectUrl($config, 'issues'), GitLabApi::headers($config), ['title' => $title, 'description' => $body]));
     }
 
     public function comment(array $config, string $externalId, string $body): void
     {
-        $this->send($config, 'POST', "issues/{$this->segment($externalId)}/notes", ['body' => $body]);
+        $this->sendToIssue($config, 'POST', $externalId, '/notes', ['body' => $body]);
     }
 
     public function reopen(array $config, string $externalId): void
     {
-        $this->send($config, 'PUT', "issues/{$this->segment($externalId)}", ['state_event' => 'reopen']);
+        $this->sendToIssue($config, 'PUT', $externalId, body: ['state_event' => 'reopen']);
     }
 
     public function find(array $config, string $externalId): ?IssueReference
     {
-        $response = $this->send($config, 'GET', "issues/{$this->segment($externalId)}", acceptedFailures: [404]);
+        $response = $this->sendToIssue($config, 'GET', $externalId, acceptedFailures: [404, 410]);
 
-        return $response->status() === 404 ? null : $this->reference($response);
+        return $response->failed() ? null : $this->reference($response);
     }
 
     /**
@@ -65,12 +65,19 @@ final readonly class GitLabIssueTracker implements DescribesFields, IssueTracker
      * @param  array<string, mixed>  $body
      * @param  list<int>  $acceptedFailures
      */
-    private function send(array $config, string $method, string $path, array $body = [], array $acceptedFailures = []): Response
-    {
-        return $this->client->send(
+    private function sendToIssue(
+        array $config,
+        string $method,
+        string $externalId,
+        string $path = '',
+        array $body = [],
+        array $acceptedFailures = [],
+    ): Response {
+        return $this->client->sendToIssue(
+            GitLabApi::baseUrl($config),
             $method,
-            GitLabApi::projectUrl($config, $path),
-            ['PRIVATE-TOKEN' => (string) $config['token']],
+            GitLabApi::projectUrl($config, 'issues/'.rawurlencode($externalId).$path),
+            GitLabApi::headers($config),
             $body,
             $acceptedFailures,
         );
@@ -79,14 +86,9 @@ final readonly class GitLabIssueTracker implements DescribesFields, IssueTracker
     private function reference(Response $response): IssueReference
     {
         return new IssueReference(
-            externalId: (string) $response->json('iid'),
+            externalId: IssueNumber::from($response->json('iid')),
             url: WebAddress::from($response->json('web_url')),
             isOpen: $response->json('state') !== 'closed',
         );
-    }
-
-    private function segment(string $externalId): string
-    {
-        return rawurlencode($externalId);
     }
 }

@@ -10,9 +10,10 @@ namespace App\Core\Contracts;
 interface DescribesFields
 {
     /**
-     * Only the fields that need a correction, keyed by the name used in the rules.
+     * Only the fields that need a correction, keyed by the name used in the rules. A stored secret has to be entered
+     * again when a field with isAddress changes.
      *
-     * @return array<string, array{type?: string, required?: bool, options?: list<string>, default?: mixed}>
+     * @return array<string, array{type?: string, required?: bool, options?: list<string>, default?: mixed, isAddress?: bool}>
      */
     public static function fields(): array;
 }

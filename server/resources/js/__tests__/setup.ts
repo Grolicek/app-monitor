@@ -15,6 +15,8 @@ const NAMES = [
     'settings-projects',
     'login',
     'home',
+    'account',
+    'overview',
 ];
 
 export async function mountAt(
@@ -26,6 +28,7 @@ export async function mountAt(
         history: createMemoryHistory(),
         routes: [
             { path: '/:workspace/here', name: 'here', component: Blank },
+            { path: '/:workspace/invitation/:invitation', name: 'invitation', component: Blank },
             ...NAMES.map((name) => ({ path: `/:workspace/${name}/:id?`, name, component: Blank })),
         ],
     });

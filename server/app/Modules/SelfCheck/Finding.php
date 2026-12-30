@@ -17,6 +17,8 @@ final readonly class Finding
 
     public const string QUEUE = 'queue';
 
+    public const string CHECKS = 'checks';
+
     public const string CHANNEL = 'channel';
 
     public function __construct(public string $key, public ?CarbonImmutable $since = null) {}

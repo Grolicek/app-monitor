@@ -18,6 +18,6 @@ final class UpdateUserPassword implements UpdatesUserPasswords
             'password' => PasswordRules::forNewPassword(),
         ])->validate();
 
-        $user->forceFill(['password' => $input['password']])->save();
+        $user->forceFill(['password' => $input['password'], 'pending_email' => null])->save();
     }
 }

@@ -36,13 +36,15 @@ final readonly class AutomaticIssues
             return;
         }
 
-        $issue = ProblemIssue::query()->with('connection')->where('problem_id', $problem->id)->first();
+        $issue = ProblemIssue::query()->where('problem_id', $problem->id)->first();
 
         if ($issue === null) {
             $this->createWithinLimit($problem);
 
             return;
         }
+
+        $issue->setRelation('connection', $project->issueConnection);
 
         match ($change) {
             IssueChange::Seen => $this->countRepeats($problem, $issue),
@@ -109,7 +111,7 @@ final readonly class AutomaticIssues
             $tracker->reopen($issue->connection->config, $issue->external_id);
         }
 
-        $issue->update(['is_open' => true, 'synced_at' => now()]);
+        $issue->update(['url' => $current->url, 'is_open' => true, 'synced_at' => now()]);
         $this->comment($problem, $issue, $this->writer->reopenedComment($problem));
     }
 

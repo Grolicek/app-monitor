@@ -12,6 +12,8 @@ final class OidcException extends RuntimeException
 
     public const string UNVERIFIED_EMAIL = 'oidc_unverified_email';
 
+    public const string UNVERIFIED_ACCOUNT = 'oidc_unverified_account';
+
     public const string UNKNOWN_MEMBER = 'oidc_unknown_member';
 
     public function __construct(string $reason, public readonly string $publicCode = self::FAILED)

@@ -45,7 +45,7 @@ final class GitHubApi
     /**
      * @param  array<string, mixed>  $config
      */
-    private static function baseUrl(array $config): string
+    public static function baseUrl(array $config): string
     {
         return rtrim((string) ($config['baseUrl'] ?? self::DEFAULT_BASE_URL), '/');
     }

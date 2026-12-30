@@ -24,11 +24,20 @@ class Membership extends Model
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * An invitation gives no access until the person accepts it.
+     */
+    public function isPending(): bool
+    {
+        return $this->invited_at !== null || $this->user->isPending();
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
         return [
             'role' => MemberRole::class,
+            'invited_at' => 'immutable_datetime',
         ];
     }
 }
