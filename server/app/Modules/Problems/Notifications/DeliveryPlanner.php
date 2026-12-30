@@ -8,11 +8,13 @@ use App\Core\Data\ProblemMessage;
 use App\Core\Enums\DeliveryStatus;
 use App\Core\Enums\NotificationReason;
 use App\Models\Channel;
+use App\Models\Membership;
 use App\Models\NotificationDelivery;
 use App\Models\Problem;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Stores each delivery once under its dedupe key and hands it to the queue after the commit.
@@ -29,15 +31,15 @@ final readonly class DeliveryPlanner
 
     public function __construct(private Dispatcher $queue) {}
 
-    public function forProblem(Channel $channel, Problem $problem, NotificationReason $reason, string $suffix = ''): bool
+    public function forProblem(Channel|Membership $receiver, Problem $problem, NotificationReason $reason, string $suffix = '', bool $isStandIn = false): bool
     {
         return $this->store([
-            'channel_id' => $channel->id,
+            ...$this->receiver($receiver),
             'problem_id' => $problem->id,
             'episode' => $problem->episode,
             'reason' => $reason->value,
-            'dedupe_key' => "problem:{$problem->id}:{$problem->episode}:{$reason->value}{$suffix}:{$channel->id}",
-            'status' => DeliveryStatus::Pending->value,
+            'dedupe_key' => "problem:{$problem->id}:{$problem->episode}:{$reason->value}{$suffix}:{$this->keyOf($receiver)}",
+            'status' => $this->firstStatus($isStandIn),
         ]);
     }
 
@@ -53,14 +55,60 @@ final readonly class DeliveryPlanner
     }
 
     /**
+     * @param  array<string, mixed>  $plan  What PersonalMessages needs to write the mail later.
+     */
+    public function forMember(Membership $member, NotificationReason $reason, array $plan, string $key, bool $isStandIn): bool
+    {
+        return $this->store([
+            ...$this->receiver($member),
+            'reason' => $reason->value,
+            'dedupe_key' => "{$key}:{$this->keyOf($member)}",
+            'status' => $this->firstStatus($isStandIn),
+            'message' => json_encode($plan, JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    /**
+     * Writes to the members who relied on a mail channel for the same message, unless another channel reaches them.
+     */
+    public function replaceFailed(NotificationDelivery $failed): void
+    {
+        $channel = $failed->channel;
+
+        if ($channel === null || SharedAddresses::of($channel) === []) {
+            return;
+        }
+
+        $key = Str::beforeLast($failed->dedupe_key, ':');
+        $others = Channel::query()->where('workspace_id', $channel->workspace_id)->whereKeyNot($channel->id)->get()->keyBy('id');
+        $working = NotificationDelivery::query()
+            ->whereIn('dedupe_key', $others->map(fn (Channel $other): string => "{$key}:{$this->keyOf($other)}")->values())
+            ->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Sending, DeliveryStatus::Delivered])
+            ->pluck('channel_id')
+            ->all();
+        $workingChannels = $others->only($working)->values()->toBase();
+        $members = Membership::query()
+            ->with('user')
+            ->where('workspace_id', $channel->workspace_id)
+            ->whereHas('user', fn (Builder $user) => $user->whereIn('email', SharedAddresses::of($channel)))
+            ->get();
+
+        foreach ($members as $member) {
+            if (! SharedAddresses::reach($workingChannels, $member)) {
+                $this->sendStandIn("{$key}:{$this->keyOf($member)}");
+            }
+        }
+    }
+
+    /**
      * Remember that there was nothing to send, so the same key stays silent later.
      */
-    public function skip(Channel $channel, NotificationReason $reason, string $key): void
+    public function skip(Channel|Membership $receiver, NotificationReason $reason, string $key): void
     {
         $this->store([
-            'channel_id' => $channel->id,
+            ...$this->receiver($receiver),
             'reason' => $reason->value,
-            'dedupe_key' => "{$key}:{$channel->id}",
+            'dedupe_key' => "{$key}:{$this->keyOf($receiver)}",
             'status' => DeliveryStatus::Skipped->value,
         ]);
     }
@@ -100,6 +148,37 @@ final readonly class DeliveryPlanner
                 rescue(fn () => $this->queue->dispatch(new DeliverNotification($delivery->dedupe_key)));
             }
         }
+    }
+
+    private function sendStandIn(string $dedupeKey): void
+    {
+        $isFirst = NotificationDelivery::query()
+            ->where('dedupe_key', $dedupeKey)
+            ->where('status', DeliveryStatus::Skipped)
+            ->update(['status' => DeliveryStatus::Pending]) === 1;
+
+        if ($isFirst) {
+            rescue(fn () => $this->queue->dispatch(new DeliverNotification($dedupeKey)));
+        }
+    }
+
+    /** @return array<string, int> */
+    private function receiver(Channel|Membership $receiver): array
+    {
+        return [$receiver instanceof Channel ? 'channel_id' : 'membership_id' => $receiver->id];
+    }
+
+    private function keyOf(Channel|Membership $receiver): string
+    {
+        return $receiver instanceof Channel ? (string) $receiver->id : "member-{$receiver->id}";
+    }
+
+    /**
+     * A stand in stays silent, because a mail channel carries the message to the same address.
+     */
+    private function firstStatus(bool $isStandIn): string
+    {
+        return ($isStandIn ? DeliveryStatus::Skipped : DeliveryStatus::Pending)->value;
     }
 
     /**

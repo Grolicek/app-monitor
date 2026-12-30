@@ -22,7 +22,7 @@ use Illuminate\Validation\Rule;
 
 final class ProblemController
 {
-    public function index(Request $request, Workspace $workspace, ProblemsQuery $problems): JsonResponse
+    public function index(Request $request, Workspace $workspace, Access $access, ProblemsQuery $problems): JsonResponse
     {
         $filters = array_filter($request->validate([
             'state' => ['nullable', Rule::in(['unresolved', 'all', ...array_column(ProblemState::cases(), 'value')])],
@@ -35,18 +35,18 @@ final class ProblemController
             'cursor' => ['nullable', 'string', 'max:500'],
         ]), fn (mixed $value): bool => $value !== null);
 
-        $page = $problems->page($workspace, $request->user(), $filters);
+        $page = $problems->page($access, $request->user(), $filters);
 
         return Answer::list(
             array_map(ProblemResource::summary(...), $page->rows),
             $page->nextCursor,
-            ['counts' => $problems->counts($workspace, $request->user())],
+            ['counts' => $problems->counts($access, $request->user())],
         );
     }
 
-    public function show(Request $request, Workspace $workspace, Problem $problem, ProblemDetails $details): JsonResponse
+    public function show(Workspace $workspace, Problem $problem, Access $access, ProblemDetails $details): JsonResponse
     {
-        return Answer::record($details->read($problem->id, Access::role($request)));
+        return Answer::record($details->read($problem->id, $access));
     }
 
     public function events(Request $request, Workspace $workspace, Problem $problem, EventsQuery $events): JsonResponse

@@ -120,6 +120,7 @@ it('reads lists with a fixed number of queries', function (string $path) {
     };
 
     $fill(2);
+    $read();
     $few = $read();
     $fill(6);
 

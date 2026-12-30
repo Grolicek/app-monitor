@@ -7,26 +7,31 @@ namespace App\Modules\Account\Actions;
 use App\Core\Enums\MemberRole;
 use App\Models\Membership;
 use App\Models\Problem;
+use App\Models\Project;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Modules\Account\Notifications\InvitationNotification;
 use App\Modules\Account\Support\MailDelivery;
+use App\Modules\Account\Support\MemberChange;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final readonly class MemberManager
 {
-    public function __construct(private AccountLinks $links) {}
+    private const int TRANSACTION_ATTEMPTS = 3;
+
+    public function __construct(private AccountLinks $links, private NotificationSettings $notifications) {}
 
     /**
      * Nobody becomes a member here. The person accepts through the link, which leaves the server by mail when it can.
      *
      * @return array{membership: Membership, inviteUrl: string|null, isMailed: bool}
      */
-    public function invite(Workspace $workspace, User $inviter, string $name, string $email, MemberRole $role): array
+    public function invite(Workspace $workspace, User $inviter, string $name, string $email, MemberChange $access): array
     {
-        $membership = DB::transaction(fn (): Membership => $this->openInvitation($workspace, $name, mb_strtolower($email), $role));
+        $membership = DB::transaction(fn (): Membership => $this->openInvitation($workspace, $name, mb_strtolower($email), $access), self::TRANSACTION_ATTEMPTS);
         $isMailed = MailDelivery::isConfigured();
 
         if ($isMailed) {
@@ -42,22 +47,47 @@ final readonly class MemberManager
         ];
     }
 
-    public function changeRole(Membership $membership, MemberRole $role): void
+    public function change(Membership $membership, MemberChange $change): void
     {
-        DB::transaction(function () use ($membership, $role): void {
-            if ($role !== MemberRole::Owner) {
+        DB::transaction(function () use ($membership, $change): void {
+            $this->lock($membership);
+
+            if ($change->isBlocked === true || ($change->role !== null && $change->role !== MemberRole::Owner)) {
                 $this->protectLastOwner($membership);
             }
 
-            $membership->update(['role' => $role]);
-        });
+            $membership->role = $change->role ?? $membership->role;
+
+            if ($change->isBlocked !== null) {
+                $membership->blocked_at = $change->isBlocked ? $membership->blocked_at ?? now() : null;
+            }
+
+            $this->changeProjects($membership, $change);
+            $this->notifications->shrinkToAccess($membership);
+
+            if ($change->notifications !== null) {
+                $this->notifications->change($membership, $change->notifications, 'notifications.projectIds');
+            }
+
+            $this->releaseProblems($membership);
+        }, self::TRANSACTION_ATTEMPTS);
+    }
+
+    /** @param  array{isEnabled?: bool, minimumSeverity?: string, projectIds?: list<int>|null}  $settings */
+    public function changeOwnNotifications(Membership $membership, array $settings): void
+    {
+        DB::transaction(function () use ($membership, $settings): void {
+            $this->lock($membership);
+            $this->notifications->change($membership, $settings, 'projectIds');
+        }, self::TRANSACTION_ATTEMPTS);
     }
 
     public function remove(Membership $membership): void
     {
         DB::transaction(function () use ($membership): void {
+            $this->lock($membership);
             $this->protectLastOwner($membership);
-            $this->releaseProblems($membership);
+            $this->problemsOf($membership)->update(['owner_id' => null]);
             $membership->delete();
 
             User::query()
@@ -65,27 +95,70 @@ final readonly class MemberManager
                 ->whereNotNull('invited_at')
                 ->whereDoesntHave('memberships')
                 ->delete();
-        });
+        }, self::TRANSACTION_ATTEMPTS);
     }
 
-    private function openInvitation(Workspace $workspace, string $name, string $email, MemberRole $role): Membership
+    /**
+     * An assignment takes the same lock, so nobody receives a problem while the access goes away.
+     */
+    private function lock(Membership $membership): void
+    {
+        $current = Membership::query()->lockForUpdate()->findOrFail($membership->id);
+        $membership->setRawAttributes($current->getAttributes(), sync: true);
+        $membership->unsetRelation('projects')->unsetRelation('notificationProjects');
+    }
+
+    /**
+     * An owner sees every project, so the list of a new owner goes away.
+     */
+    private function changeProjects(Membership $membership, MemberChange $change): void
+    {
+        $isOwner = $membership->role === MemberRole::Owner;
+
+        if ($isOwner || $change->changesProjects) {
+            $ids = $isOwner ? null : $change->projectIds;
+            $this->ensureOwnProjects($membership, $ids ?? []);
+            $membership->sees_all_projects = $ids === null;
+            $membership->projects()->sync($ids ?? []);
+            $membership->unsetRelation('projects');
+        }
+
+        $membership->save();
+    }
+
+    /** @param  list<int>  $ids */
+    private function ensureOwnProjects(Membership $membership, array $ids): void
+    {
+        $owned = $ids === [] ? 0 : Project::query()->where('workspace_id', $membership->workspace_id)->whereKey($ids)->count();
+
+        if ($owned !== count($ids)) {
+            throw ValidationException::withMessages(['projectIds' => __('Choose projects of this workspace.')]);
+        }
+    }
+
+    private function openInvitation(Workspace $workspace, string $name, string $email, MemberChange $access): Membership
     {
         $user = User::query()->where('email', $email)->first() ?? $this->createPendingUser($name, $email);
         $membership = $workspace->memberships()->where('user_id', $user->id)->first();
 
         if ($membership === null) {
-            $membership = $workspace->memberships()->create(['user_id' => $user->id, 'role' => $role, 'invited_at' => now()]);
+            $membership = $workspace->memberships()->create(['user_id' => $user->id, 'role' => $access->role, 'invited_at' => now()]);
+            $this->change($membership, $access);
 
             return $membership->setRelation('user', $user);
         }
 
         $membership->setRelation('user', $user);
 
+        if ($membership->isBlocked()) {
+            throw ValidationException::withMessages(['email' => __('This person is blocked. Unblock them in the list of people.')]);
+        }
+
         if (! $membership->isPending()) {
             throw ValidationException::withMessages(['email' => __('This person is already a member.')]);
         }
 
-        $this->changeRole($membership, $role);
+        $this->change($membership, $access);
 
         return $membership;
     }
@@ -126,24 +199,39 @@ final readonly class MemberManager
         $owners = Membership::query()
             ->where('workspace_id', $membership->workspace_id)
             ->where('role', MemberRole::Owner)
+            ->orderBy('id')
             ->lockForUpdate()
             ->get();
 
         $otherOwners = $owners
             ->where('id', '!=', $membership->id)
             ->load('user')
-            ->reject(fn (Membership $owner): bool => $owner->isPending());
+            ->reject(fn (Membership $owner): bool => $owner->isPending() || $owner->isBlocked());
 
         if ($owners->contains('id', $membership->id) && $otherOwners->isEmpty()) {
             throw ValidationException::withMessages(['role' => __('A workspace needs at least one owner.')]);
         }
     }
 
+    /**
+     * Frees the problems that the member cannot reach anymore.
+     */
     private function releaseProblems(Membership $membership): void
     {
-        Problem::query()
+        $visibleIds = $membership->isBlocked() ? [] : $membership->visibleProjectIds();
+
+        if ($visibleIds !== null) {
+            $this->problemsOf($membership)
+                ->whereDoesntHave('environment', fn (Builder $environment) => $environment->whereIn('project_id', $visibleIds))
+                ->update(['owner_id' => null]);
+        }
+    }
+
+    /** @return Builder<Problem> */
+    private function problemsOf(Membership $membership): Builder
+    {
+        return Problem::query()
             ->where('owner_id', $membership->user_id)
-            ->whereRelation('environment.project', 'workspace_id', $membership->workspace_id)
-            ->update(['owner_id' => null]);
+            ->whereRelation('environment.project', 'workspace_id', $membership->workspace_id);
     }
 }

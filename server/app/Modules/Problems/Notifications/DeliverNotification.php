@@ -13,7 +13,9 @@ use App\Core\Enums\ProblemState;
 use App\Core\ModuleRegistry;
 use App\Models\NotificationDelivery;
 use App\Models\Problem;
+use App\Models\Workspace;
 use App\Modules\Problems\Channels\DeliveryFailed;
+use App\Modules\Problems\Channels\MailChannel;
 use App\Modules\Problems\Recording\ProblemTransitions;
 use Closure;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -45,7 +47,7 @@ final class DeliverNotification implements ShouldQueue
 
     public function __construct(public readonly string $dedupeKey) {}
 
-    public function handle(ModuleRegistry $modules, MessageBuilder $messages, ProblemTransitions $transitions): void
+    public function handle(ModuleRegistry $modules, MessageBuilder $messages, ProblemTransitions $transitions, PersonalMessages $personal): void
     {
         $delivery = $this->delivery();
 
@@ -59,7 +61,10 @@ final class DeliverNotification implements ShouldQueue
             return;
         }
 
-        if (! $delivery->channel->is_enabled || ! $this->isStillWanted($delivery)) {
+        $isWanted = $this->isStillWanted($delivery);
+        $personalMessage = $isWanted && $delivery->channel === null ? $personal->of($delivery) : null;
+
+        if (! $isWanted || ($delivery->channel === null && $personalMessage === null)) {
             $delivery->update(['status' => DeliveryStatus::Skipped]);
 
             return;
@@ -70,19 +75,21 @@ final class DeliverNotification implements ShouldQueue
         }
 
         $error = $this->withLocale(
-            $delivery->channel->workspace->locale,
-            fn (): ?string => $this->errorOf(fn () => $this->send($delivery, $modules, $messages)),
+            $personalMessage->locale ?? $this->workspace($delivery)->locale,
+            fn (): ?string => $this->errorOf(fn () => $personalMessage === null
+                ? $this->send($delivery, $modules, $messages)
+                : $this->sendToMember($delivery, $modules, $personalMessage)),
         );
 
         if ($error !== null) {
             $delivery->update(['status' => DeliveryStatus::Pending, 'error' => $error]);
-            $delivery->channel->update(['last_error' => $error]);
+            $delivery->channel?->update(['last_error' => $error]);
 
             throw new DeliveryFailed($error);
         }
 
         $delivery->update(['status' => DeliveryStatus::Delivered, 'delivered_at' => now(), 'error' => null]);
-        $delivery->channel->update(['last_delivered_at' => now(), 'last_error' => null]);
+        $delivery->channel?->update(['last_delivered_at' => now(), 'last_error' => null]);
         $this->note($delivery, $transitions, ProblemActivityType::Notified);
     }
 
@@ -129,12 +136,13 @@ final class DeliverNotification implements ShouldQueue
 
         $delivery->update(['status' => DeliveryStatus::Failed]);
         $this->note($delivery, app(ProblemTransitions::class), ProblemActivityType::NotificationFailed);
+        app(DeliveryPlanner::class)->replaceFailed($delivery);
     }
 
     private function delivery(): ?NotificationDelivery
     {
         return NotificationDelivery::query()
-            ->with(['channel.workspace', 'problem.environment.project.workspace', 'problem.service'])
+            ->with(['channel.workspace', 'membership.workspace', 'membership.user', 'problem.environment.project.workspace', 'problem.service'])
             ->where('dedupe_key', $this->dedupeKey)
             ->first();
     }
@@ -150,6 +158,16 @@ final class DeliverNotification implements ShouldQueue
         $channel->send($delivery->channel->config, $this->message($delivery, $messages));
     }
 
+    private function sendToMember(NotificationDelivery $delivery, ModuleRegistry $modules, ProblemMessage $message): void
+    {
+        $modules->get(ChannelContract::class, MailChannel::key())->send(['addresses' => [$delivery->membership->user->email]], $message);
+    }
+
+    private function workspace(NotificationDelivery $delivery): Workspace
+    {
+        return ($delivery->channel ?? $delivery->membership)->workspace;
+    }
+
     private function message(NotificationDelivery $delivery, MessageBuilder $messages): ProblemMessage
     {
         if ($delivery->problem !== null) {
@@ -161,7 +179,7 @@ final class DeliverNotification implements ShouldQueue
 
     private function isStillWanted(NotificationDelivery $delivery): bool
     {
-        if ($delivery->channel->workspace->isDemo()) {
+        if ($this->workspace($delivery)->isDemo() || $delivery->channel?->is_enabled === false) {
             return false;
         }
 
@@ -209,12 +227,16 @@ final class DeliverNotification implements ShouldQueue
             ->where('problem_id', $delivery->problem_id)
             ->where('episode', $delivery->episode)
             ->where('channel_id', $delivery->channel_id)
+            ->where('membership_id', $delivery->membership_id)
             ->whereIn('reason', [...self::OPENING_REASONS, NotificationReason::Escalated, NotificationReason::Reminder]);
     }
 
+    /**
+     * The history of a problem is open to everybody who sees it, so it does not tell who receives personal mail.
+     */
     private function note(NotificationDelivery $delivery, ProblemTransitions $transitions, ProblemActivityType $type): void
     {
-        if (! $delivery->problem instanceof Problem) {
+        if (! $delivery->problem instanceof Problem || $delivery->channel === null) {
             return;
         }
 

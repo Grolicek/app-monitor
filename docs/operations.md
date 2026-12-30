@@ -13,7 +13,7 @@ An owner sees one notice at the top of every page while one of these is true.
 | An active check does not run | It is 10 minutes late while the scheduler and the queue work | Look into the log of the server for the reason |
 | Debug mode is on | `APP_DEBUG` is on while `APP_ENV` is `production` | Set `APP_DEBUG=false` and restart |
 | The certificate for mail ends soon | It ends within 21 days, or it cannot be read | Create a new one as [Mail through Microsoft 365](install.md#mail-through-microsoft-365) shows |
-| Nobody is notified yet | The workspace has no active channel | Add a channel in the settings |
+| Nobody is notified yet | The workspace has no active channel, and nobody receives personal mail | Add a channel in the settings or turn on the mail of a person |
 
 The notice needs somebody who looks at it. The next sections cover the time when nobody does.
 

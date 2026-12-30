@@ -39,6 +39,29 @@ final readonly class Office
         return $user;
     }
 
+    /**
+     * @param  list<Project>  $projects
+     * @param  array<string, mixed>  $changes
+     */
+    public function limited(array $projects, array $changes = []): Membership
+    {
+        $membership = Membership::query()->create([
+            'workspace_id' => $this->workspace->id,
+            'user_id' => User::factory()->create()->id,
+            'role' => MemberRole::Member,
+            'sees_all_projects' => false,
+            ...$changes,
+        ]);
+        $membership->projects()->attach(array_column($projects, 'id'));
+
+        return $membership->refresh();
+    }
+
+    public function membershipOf(User $user): Membership
+    {
+        return Membership::query()->where('workspace_id', $this->workspace->id)->where('user_id', $user->id)->sole();
+    }
+
     public function url(string $path): string
     {
         return "/api/v1/workspaces/{$this->workspace->slug}/{$path}";

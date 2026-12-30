@@ -8,6 +8,7 @@ use App\Http\Api\Resources\ServiceResource;
 use App\Http\Api\Support\Format;
 use App\Models\Environment;
 use App\Models\Service;
+use Illuminate\Database\Eloquent\Relations\Relation;
 
 final readonly class EnvironmentDetails
 {
@@ -16,7 +17,8 @@ final readonly class EnvironmentDetails
     /** @return array<string, mixed> */
     public function read(Environment $environment): array
     {
-        $services = $environment->services()->with('dependencies:id')->orderBy('name')->get();
+        $services = $environment->services()->with(['dependencies' => fn (Relation $services) => $services
+            ->select('services.id')->where('services.environment_id', $environment->id)])->orderBy('name')->get();
 
         return [
             ...$this->summaries->for(collect([$environment]))[0],

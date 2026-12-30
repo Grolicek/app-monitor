@@ -16,5 +16,6 @@ interface Hub
      */
     public function isReady(): bool;
 
-    public function publish(string $topic, string $message): bool;
+    /** @param  non-empty-list<string>  $topics  Everybody who listens to one of them hears the message once. */
+    public function publish(array $topics, string $message): bool;
 }

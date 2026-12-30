@@ -107,7 +107,8 @@ it('lets every role do only its part', function () {
 
     foreach ($statuses['viewer'] as $route => $status) {
         $isReading = str_starts_with($route, 'GET') && preg_match('#/(channels|exports|health|issue-connection)$#', $route) !== 1;
-        expect($status)->toBe($isReading ? 200 : 403, "viewer {$route}");
+        $isOwnSetting = str_ends_with($route, '/notifications/mine');
+        expect($status)->toBe($isReading || $isOwnSetting ? 200 : 403, "viewer {$route}");
     }
 
     foreach ($statuses['member'] as $route => $status) {

@@ -36,7 +36,7 @@ it('tells what changed and where, and nothing about the content', function () {
     ($this->ingest)('events', ['events' => [['type' => 'log', 'name' => 'secret text', 'occurredAt' => now()->toIso8601String()]]]);
 
     expect($this->hub->signals)->toBe([[
-        'topic' => "workspaces/{$this->office->workspace->id}",
+        'topics' => ["workspaces/{$this->office->workspace->id}"],
         'message' => [
             'workspace' => $this->office->workspace->id,
             'environment' => $this->office->environment->id,

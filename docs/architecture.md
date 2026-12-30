@@ -35,12 +35,16 @@ Each module has one service provider, its routes in a `routes.php` beside it and
 
 `EnvironmentChanged` carries the id of an environment and the part that changed. The intake fires it for data that is written without model events.
 
+## Access to projects
+
+`ResolveWorkspace` turns the active membership into an `Access`, which every controller can receive. It resolves the parameters of the route through it, so a hidden record answers 404 before a controller runs. Every list starts from `Access::projects()` or passes through `Access::within()`. `tests/Feature/Access/ForeignProjectTest.php` walks all routes and compares every answer with the one before the hidden project existed. A new route parameter fails it until it is assigned.
+
 ## Live pages
 
 1. A change is committed. `ModelChanges` and `EnvironmentChanged` tell the `ChangeCollector` which environment or workspace it belongs to.
 2. The collector lets each part of an environment speak at most once in a second for each role, and passes a signal to the `Hub`. The web role does it after its answer has left.
 3. `MercureHub` publishes to the hub inside the web server, in process in the web role and over HTTP from the others. `NoHub` takes its place when `MONITOR_LIVE_HUB` is empty.
-4. The browser reads the affected lists again through the normal API, so a signal needs no permissions of its own. It holds only the id of the workspace, the id of the environment and the names of the parts.
+4. The browser reads the affected lists again through the normal API, so a signal needs no permissions of its own. Members who see every project share one topic of the workspace, and `Listeners` adds the own topic of each limited member who may see the project at that moment. It is one update with several topics for the hub. The signal holds only the id of the workspace, the id of the environment and the names of the parts.
 
 A change within the second after a signal sends nothing. The browser therefore reads once at the signal and once more 1.2 seconds after the last one, which covers it. While live, the pages still ask every two minutes.
 

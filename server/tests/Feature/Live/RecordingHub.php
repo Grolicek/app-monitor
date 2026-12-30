@@ -6,12 +6,13 @@ namespace Tests\Feature\Live;
 
 use App\Modules\Live\ChangeCollector;
 use App\Modules\Live\Hub;
+use App\Modules\Live\Listeners;
 use App\Modules\Live\PublishWindow;
 use Illuminate\Support\Facades\File;
 
 final class RecordingHub implements Hub
 {
-    /** @var list<array{topic: string, message: array<string, mixed>}> */
+    /** @var list<array{topics: list<string>, message: array<string, mixed>}> */
     public array $signals = [];
 
     public bool $accepts = true;
@@ -24,7 +25,7 @@ final class RecordingHub implements Hub
         File::ensureDirectoryExists($folder);
         $hub = new self($folder);
         app()->instance(Hub::class, $hub);
-        app()->instance(ChangeCollector::class, new ChangeCollector($hub, new PublishWindow($folder), $speaksAtOnce));
+        app()->instance(ChangeCollector::class, new ChangeCollector($hub, new PublishWindow($folder), new Listeners, $speaksAtOnce));
 
         return $hub;
     }
@@ -39,10 +40,10 @@ final class RecordingHub implements Hub
         return true;
     }
 
-    public function publish(string $topic, string $message): bool
+    public function publish(array $topics, string $message): bool
     {
         if ($this->accepts) {
-            $this->signals[] = ['topic' => $topic, 'message' => json_decode($message, true)];
+            $this->signals[] = ['topics' => $topics, 'message' => json_decode($message, true)];
         }
 
         return $this->accepts;

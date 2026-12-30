@@ -4,6 +4,8 @@ The browser uses `/api/v1` with the session cookie and the `X-XSRF-TOKEN` header
 
 `{workspace}` is a slug. `{environment}`, `{problem}` and other records are ids and must belong to a workspace of the signed in person, otherwise the answer is 404.
 
+A member sees every project of a workspace or only the chosen ones. An owner always sees all of them. Everything that belongs to a hidden project is absent from lists, counts, searches and live signals, and its records answer 404 like unknown ones. A blocked member keeps the role and the projects for later, and until then the workspace answers 404.
+
 The text of an error is in the language of the signed in person, or in the one of the `Accept-Language` header for a guest. It names a field with the label of its form. Answers for machines are English.
 
 Roles: a viewer reads, a member also acts on problems, an owner also changes settings.
@@ -39,9 +41,11 @@ A new address of an account counts after a press on the page `/confirm-email?add
 
 ## Live signals
 
-`POST /api/v1/live` answers `{data: {url, renewAfterSeconds}}` and sets the cookie `monitor_live`, or `{data: null}` when this server has no hub or the person has no workspace. The cookie opens the stream at `url` for 180 seconds, for the workspaces of the person only. Ask again after `renewAfterSeconds` and open a new stream before closing the present one.
+`POST /api/v1/live` answers `{data: {url, renewAfterSeconds}}` and sets the cookie `monitor_live`, or `{data: null}` when this server has no hub or the person has no workspace. The cookie opens the stream at `url` for 180 seconds, for what the person may see only. Ask again after `renewAfterSeconds` and open a new stream before closing the present one.
 
 Each message of the stream is `{workspace, environment, parts}`. `workspace` is an id, `environment` is an id or null, and `parts` lists what changed: `problems`, `traffic`, `queues`, `services`, `checks`, `schedule`, `releases` or `settings`. Read the changed lists through the paths below.
+
+A limited member receives signals of the chosen projects and of the workspace itself. A change of the projects, a block and a removal of a limited member count from the next signal on. Whoever saw every project before the change keeps receiving signals until the ticket ends, which takes 180 seconds at most. A signal never holds a name or a text, and the API refuses the old access at once.
 
 ## Reading
 
@@ -62,11 +66,13 @@ All paths below start with `/api/v1/workspaces/{workspace}`.
 | `GET /environments/{environment}/queues` | | list of `Queue` |
 | `GET /environments/{environment}/tasks` | | list of `ScheduledTask` |
 | `GET /environments/{environment}/events` | `type`, `group`, `status`, `cursor` | list of `EventSummary` |
+| `GET /members` | | list of `Member` |
+| `GET /notifications/mine` | | `MyNotifications` |
 | `GET /events/{event}` | | `EventSummary` with `payload` and `related: [EventSummary]` of the same trace |
 
 Unresolved means open or acknowledged. A muted problem counts nowhere, neither in `meta.counts` nor in `counts`, `problems` and `openProblems` of the overview, and it does not change the status of its environment. The filter `state=muted` finds it. The service keeps its own status.
 
-The `key` of a finding is `scheduler` when the scheduler has not run for 3 minutes, `queue` when a due job waits longer than 5 minutes, `debug` when debug mode is on in production, `mail_certificate` when the certificate that signs in for mail ends within 21 days or cannot be read, and `channel` when the workspace has no active channel.
+The `key` of a finding is `scheduler` when the scheduler has not run for 3 minutes, `queue` when a due job waits longer than 5 minutes, `debug` when debug mode is on in production, `mail_certificate` when the certificate that signs in for mail ends within 21 days or cannot be read, and `channel` when the workspace has no active channel and nobody receives personal mail.
 
 ```ts
 type Status = 'ok' | 'warning' | 'critical' | 'silent' | 'unknown'
@@ -143,6 +149,15 @@ interface MetricSeries {
 interface GroupSummary { groupHash: string; name: string; count: number; failures: number; averageMs: number | null; p95: number | null; lastSeenAt: string }
 interface Queue { id: number; connection: string; name: string; status: Status; waiting: number; delayed: number; reserved: number; oldestDueSeconds: number; failuresLastHour: number; measuredAt: string | null; samples: { measuredAt: string; waiting: number }[] }
 interface ScheduledTask { id: number; groupHash: string; name: string; cron: string; timezone: string; status: Status; lastStatus: string | null; lastRunAt: string | null; lastDurationMs: number | null; runningSince: string | null; nextDueAt: string | null; consecutiveFailures: number }
+interface NotificationSettings { isEnabled: boolean; minimumSeverity: Severity; projectIds: number[] | null }   // null means every project the person sees
+interface MyNotifications extends NotificationSettings { email: string; isMailReady: boolean }   // whether this server can send mail
+interface Member {
+  id: number; user: { id: number; name: string; email: string }; role: 'owner' | 'member' | 'viewer'
+  isPending: boolean; isBlocked: boolean
+  projectIds: number[] | null                // null means every project, always null for owners
+  hasTwoFactor: boolean; lastSeenAt: string | null; invitedAt: string | null
+  notifications: NotificationSettings
+}
 interface EventSummary { id: number; type: string; name: string; status: string | null; statusCode: number | null; durationMs: number | null; occurredAt: string; host: string | null; release: string | null; traceId: string | null }
 ```
 
@@ -160,7 +175,7 @@ interface EventSummary { id: number; type: string; name: string; status: string 
 | `POST /problems/{problem}/issue` | |
 | `POST /problems/{problem}/fix` | |
 
-Each answers with the fresh `ProblemDetail`.
+Each answers with the fresh `ProblemDetail`. A problem goes only to an active member who sees its project, otherwise the answer is 422 on `userId`.
 
 ## Settings
 
@@ -179,11 +194,31 @@ Each answers with the fresh `ProblemDetail`.
 | `/projects/{project-slug}/issue-connection` | GET, PUT, DELETE | `{type, config, isEnabled, lastError}`. A new type, address or project unlinks the existing issues, and an activity `issue_unlinked` with `externalId` and `url` keeps each link |
 | `/exports` and `/exports/{export}` | GET, POST, PATCH, DELETE | `{id, type, name, config, tokenHint, isEnabled, summarizedAt, lastReadAt}`, POST answers with `token` once |
 | `/exports/{export}/token` | POST | a new `token` once |
-| `/members` and `/members/{membership}` | GET, POST, PATCH, DELETE | `{id, user: {id, name, email}, role, isPending}`, POST takes `name, email, role` and answers with `isMailed` and `inviteUrl`. The server mails the link and `inviteUrl` is `null`. Only a server without mail shows the link, except while a person without an account has an invitation of another workspace. A pending member has no access, and POST for one sends or shows a fresh link |
+| `/members` and `/members/{membership}` | GET, POST, PATCH, DELETE | `Member`, see below. POST takes `name, email, role` and optionally `projectIds, notifications`, and answers with `isMailed` and `inviteUrl`. The server mails the link and `inviteUrl` is `null`. Only a server without mail shows the link, except while a person without an account has an invitation of another workspace. A pending member has no access, and POST for one sends or shows a fresh link |
+| `/notifications/mine` | GET, PATCH | `isEnabled, minimumSeverity, projectIds`, open to every role, answers with `MyNotifications` |
 | `/settings` | GET, PATCH | `{name, locale, timezone, digestTime}` |
 | `/modules` | GET | `{channels: ModuleForm[], checks: ModuleForm[], issueTrackers: ModuleForm[], exporters: ModuleForm[]}` |
 
 Channels, exports and issue connections are readable by owners only.
+
+### Members
+
+- PATCH takes any of `role`, `projectIds`, `isBlocked` and `notifications`. A missing key leaves its part as it is.
+- `projectIds` is `null` for every project or a list, and an empty list means no project. An unknown project answers 422 on `projectIds`. An owner has no list, so the role owner clears it.
+- A repeated POST for a pending member without `projectIds` keeps the stored list. A blocked person answers 422 on `email`.
+- When a member loses a project or is blocked, the problems assigned to them there become free.
+- The last active owner cannot be blocked, demoted or removed. Pending and blocked owners do not count.
+- `lastSeenAt` is exact to five minutes.
+- Only owners read the complete record. For others `isBlocked` and `hasTwoFactor` are `false`, `projectIds`, `lastSeenAt` and `invitedAt` are `null`, `notifications` holds the defaults except in the own row, and blocked people are missing.
+
+### Personal mail
+
+Every member can receive mail about problems beside the channels. It is off by default and follows the rules of a mail channel. A critical problem in production arrives at once with its end and a daily reminder. Everything else waits for the daily summary. Observed projects and the demo send nothing, and an escalation goes to channels only.
+
+- The mail goes to the confirmed address of the person, in the language of the person.
+- The access counts at the moment of sending, so a blocked person or a lost project receives nothing, even when the message was already planned.
+- `projectIds` accepts only projects that the person sees, otherwise 422 on `projectIds`, or on `notifications.projectIds` in the member calls. Lost projects leave the list, and an empty list turns the mail off.
+- When a mail channel sends the same message to the same address, the person receives it once. When that channel fails for good, the person receives the own mail.
 
 A stored secret belongs to its address. When a field with `isAddress` changes, a secret sent as `null` answers 422 and has to be entered again.
 

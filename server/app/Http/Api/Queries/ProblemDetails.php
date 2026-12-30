@@ -6,9 +6,11 @@ namespace App\Http\Api\Queries;
 
 use App\Core\Enums\MemberRole;
 use App\Http\Api\Resources\ProblemResource;
+use App\Http\Api\Support\Access;
 use App\Models\Problem;
 use App\Models\ProblemActivity;
 use App\Modules\Issues\FixService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
 final readonly class ProblemDetails
@@ -24,14 +26,16 @@ final readonly class ProblemDetails
     ) {}
 
     /** @return array<string, mixed> */
-    public function read(int $problemId, MemberRole $role): array
+    public function read(int $problemId, Access $access): array
     {
-        $summary = ['environment.project', 'service:id,name', 'owner:id,name', 'issue'];
-        $problem = $this->problems->withSummary(['*'])
+        $related = fn (Relation $problems): Builder => $access->withinRelated($problems->getQuery())
+            ->with(['environment.project', 'service:id,name', 'owner:id,name', 'issue'])
+            ->withCount(['children' => $access->withinRelated(...)]);
+        $problem = $this->problems->withSummary($access, ['*'])
             ->with([
                 'environment.project.issueConnection',
-                'parent' => fn (Relation $parent) => $parent->with($summary)->withCount('children'),
-                'children' => fn (Relation $children) => $children->with($summary)->withCount('children')
+                'parent' => $related,
+                'children' => fn (Relation $children) => $related($children)
                     ->orderBy('severity')->orderByDesc('last_seen_at')->limit(self::SHOWN_CHILDREN),
             ])
             ->findOrFail($problemId);
@@ -44,7 +48,7 @@ final readonly class ProblemDetails
             ->sortBy(fn (ProblemActivity $activity): int => $activity->id)
             ->values());
 
-        return ProblemResource::detail($problem, $this->histogram->read($problem), $this->permissions($problem, $role));
+        return ProblemResource::detail($problem, $this->histogram->read($problem), $this->permissions($problem, $access->role));
     }
 
     /** @return array{act: bool, createIssue: bool, proposeFix: bool} */

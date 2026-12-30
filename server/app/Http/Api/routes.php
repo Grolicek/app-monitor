@@ -10,6 +10,7 @@ use App\Http\Api\Controllers\HealthController;
 use App\Http\Api\Controllers\IssueConnectionController;
 use App\Http\Api\Controllers\MemberController;
 use App\Http\Api\Controllers\MetricController;
+use App\Http\Api\Controllers\MyNotificationsController;
 use App\Http\Api\Controllers\OverviewController;
 use App\Http\Api\Controllers\ProblemActionController;
 use App\Http\Api\Controllers\ProblemController;
@@ -34,6 +35,8 @@ Route::get('environments/{environment}/tasks', [WorkController::class, 'tasks'])
 Route::get('environments/{environment}/checks', [CheckController::class, 'index']);
 Route::get('events/{event}', [MetricController::class, 'event']);
 Route::get('members', [MemberController::class, 'index']);
+Route::get('notifications/mine', [MyNotificationsController::class, 'show']);
+Route::patch('notifications/mine', [MyNotificationsController::class, 'update']);
 Route::get('settings', [SettingsController::class, 'show']);
 Route::get('modules', [SettingsController::class, 'modules']);
 

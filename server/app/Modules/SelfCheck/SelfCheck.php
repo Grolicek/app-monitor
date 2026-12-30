@@ -32,7 +32,10 @@ final readonly class SelfCheck
             array_unshift($findings, $lateChecks);
         }
 
-        if ($workspace->channels()->where('is_enabled', true)->doesntExist()) {
+        $isAnybodyNotified = $workspace->channels()->where('is_enabled', true)->exists()
+            || $workspace->memberships()->active()->where('is_notified', true)->exists();
+
+        if (! $isAnybodyNotified) {
             $findings[] = new Finding(Finding::CHANNEL);
         }
 

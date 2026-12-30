@@ -82,7 +82,7 @@ final class InvitationController
     private function openInvitation(string $membershipId): Membership
     {
         $membership = Membership::query()->with(['user', 'workspace'])->find((int) $membershipId);
-        abort_if($membership === null || ! $membership->isPending(), 410);
+        abort_if($membership === null || $membership->isBlocked() || ! $membership->isPending(), 410);
 
         return $membership;
     }

@@ -14,6 +14,7 @@ final class DemoCommand extends Command
 {
     protected $signature = 'monitor:demo
         {--password= : Password of the demo owner, random when absent}
+        {--people : Only add missing people to the existing demo}
         {--force : Run in production}';
 
     protected $description = 'Create or replace the demo workspace';
@@ -24,6 +25,10 @@ final class DemoCommand extends Command
             $this->components->error('This is a production installation. Add --force to create the demo workspace anyway.');
 
             return self::FAILURE;
+        }
+
+        if ($this->option('people')) {
+            return $this->addPeople($demo);
         }
 
         $startedAt = microtime(true);
@@ -42,6 +47,21 @@ final class DemoCommand extends Command
         $this->components->twoColumnDetail('Address', url("/{$workspace->slug}"));
         $this->components->twoColumnDetail('Email', DemoWorkspace::OWNER_EMAIL);
         $this->components->twoColumnDetail('Password', $password);
+
+        return self::SUCCESS;
+    }
+
+    private function addPeople(DemoWorkspace $demo): int
+    {
+        try {
+            $demo->addPeople();
+        } catch (RuntimeException $exception) {
+            $this->components->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $this->components->info('The demo workspace has all its people.');
 
         return self::SUCCESS;
     }

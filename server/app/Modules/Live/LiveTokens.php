@@ -23,12 +23,7 @@ final readonly class LiveTokens
 
     private const string DETAIL_TYPE = 'https://mercure.rocks/authorization-detail';
 
-    public function __construct(private LiveKeys $keys) {}
-
-    public static function topic(int $workspaceId): string
-    {
-        return "workspaces/{$workspaceId}";
-    }
+    public function __construct(private LiveKeys $keys, private Listeners $listeners) {}
 
     public function forPublisher(): string
     {
@@ -40,7 +35,7 @@ final readonly class LiveTokens
      */
     public function forSubscriber(User $user): ?string
     {
-        $topics = $user->activeMemberships()->pluck('workspace_id')->map(self::topic(...))->values()->all();
+        $topics = $this->listeners->topicsFor($user);
 
         if ($topics === []) {
             return null;

@@ -6,12 +6,12 @@ namespace App\Http\Api\Queries;
 
 use App\Core\Enums\ProblemState;
 use App\Core\Enums\Severity;
+use App\Http\Api\Support\Access;
 use App\Http\Api\Support\Cursor;
 use App\Http\Api\Support\LikePattern;
 use App\Http\Api\Support\Page;
 use App\Models\Problem;
 use App\Models\User;
-use App\Models\Workspace;
 use Illuminate\Database\Eloquent\Builder;
 
 final class ProblemsQuery
@@ -29,9 +29,9 @@ final class ProblemsQuery
      * @param  array<string, mixed>  $filters
      * @return Page<Problem>
      */
-    public function page(Workspace $workspace, User $user, array $filters): Page
+    public function page(Access $access, User $user, array $filters): Page
     {
-        $query = $this->listed($workspace);
+        $query = $this->withSummary($access);
         $this->filter($query, $user, $filters);
         $this->continueAfter($query, Cursor::decode($filters['cursor'] ?? null, self::CURSOR));
         $rows = $this->ordered($query)->limit(self::PAGE_SIZE + 1)->get()->all();
@@ -44,9 +44,9 @@ final class ProblemsQuery
     }
 
     /** @return list<Problem> */
-    public function mostUrgent(Workspace $workspace, int $limit): array
+    public function mostUrgent(Access $access, int $limit): array
     {
-        $query = $this->listed($workspace)
+        $query = $this->withSummary($access)
             ->whereNull('parent_id')
             ->whereIn('state', ProblemState::unresolved())
             ->orderBy('severity')
@@ -58,9 +58,9 @@ final class ProblemsQuery
     }
 
     /** @return array{unresolved: int, critical: int, warning: int, mine: int} */
-    public function counts(Workspace $workspace, User $user): array
+    public function counts(Access $access, User $user): array
     {
-        $row = $this->ofWorkspace($workspace)
+        $row = $access->within(Problem::query(), 'environment.project')
             ->whereNull('parent_id')
             ->whereIn('state', ProblemState::unresolved())
             ->toBase()
@@ -82,24 +82,14 @@ final class ProblemsQuery
      * @param  list<string>  $columns
      * @return Builder<Problem>
      */
-    public function withSummary(array $columns = self::SUMMARY_COLUMNS): Builder
+    public function withSummary(Access $access, array $columns = self::SUMMARY_COLUMNS): Builder
     {
-        return Problem::query()
+        $problems = Problem::query()
             ->select($columns)
             ->with(['environment.project', 'service:id,name', 'owner:id,name', 'issue'])
-            ->withCount('children');
-    }
+            ->withCount(['children' => $access->withinRelated(...)]);
 
-    /** @return Builder<Problem> */
-    private function listed(Workspace $workspace): Builder
-    {
-        return $this->withSummary()->whereRelation('environment.project', 'workspace_id', $workspace->id);
-    }
-
-    /** @return Builder<Problem> */
-    private function ofWorkspace(Workspace $workspace): Builder
-    {
-        return Problem::query()->whereRelation('environment.project', 'workspace_id', $workspace->id);
+        return $access->within($problems, 'environment.project');
     }
 
     /**

@@ -34,6 +34,7 @@ final class LiveServiceProvider extends ServiceProvider
         $this->app->singleton(ChangeCollector::class, fn (Application $app): ChangeCollector => new ChangeCollector(
             $app->make(Hub::class),
             $app->make(PublishWindow::class),
+            $app->make(Listeners::class),
             speaksAtOnce: $app->runningInConsole(),
         ));
     }

@@ -40,7 +40,7 @@ final readonly class MercureHub implements Hub
         return $restsUntil === false || $restsUntil <= time();
     }
 
-    public function publish(string $topic, string $message): bool
+    public function publish(array $topics, string $message): bool
     {
         if (! $this->isReady()) {
             return false;
@@ -48,9 +48,9 @@ final readonly class MercureHub implements Hub
 
         try {
             if (function_exists('mercure_publish')) {
-                mercure_publish($topic, $message, true);
+                mercure_publish($topics, $message, true);
             } else {
-                $this->send($topic, $message);
+                $this->send($topics, $message);
             }
 
             return true;
@@ -61,15 +61,22 @@ final readonly class MercureHub implements Hub
         }
     }
 
-    private function send(string $topic, string $message): void
+    /**
+     * The hub reads repeated topic fields, which the usual encoding of a form cannot write.
+     *
+     * @param  non-empty-list<string>  $topics
+     */
+    private function send(array $topics, string $message): void
     {
+        $fields = [...array_map(fn (string $topic): string => 'topic='.urlencode($topic), $topics), http_build_query(['data' => $message, 'private' => 'on'])];
+
         $this->http
-            ->asForm()
+            ->withBody(implode('&', $fields), 'application/x-www-form-urlencoded')
             ->withToken($this->tokens->forPublisher())
             ->withoutRedirecting()
             ->connectTimeout(self::CONNECT_SECONDS)
             ->timeout(self::ANSWER_SECONDS)
-            ->post($this->address, ['topic' => $topic, 'data' => $message, 'private' => 'on'])
+            ->post($this->address)
             ->throw();
     }
 

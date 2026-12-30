@@ -13,6 +13,16 @@ class NotificationDelivery extends Model
 {
     protected $guarded = [];
 
+    /**
+     * A delivery goes either to a channel or to one member.
+     *
+     * @return BelongsTo<Membership, $this>
+     */
+    public function membership(): BelongsTo
+    {
+        return $this->belongsTo(Membership::class);
+    }
+
     /** @return BelongsTo<Channel, $this> */
     public function channel(): BelongsTo
     {

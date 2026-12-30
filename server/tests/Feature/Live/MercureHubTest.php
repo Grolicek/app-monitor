@@ -22,12 +22,13 @@ afterEach(fn () => @unlink($this->rest));
 it('publishes privately with a short lived key', function () {
     Http::fake(['hub.test/*' => Http::response('urn:uuid:1')]);
 
-    expect(($this->hub)('http://hub.test/mercure')->publish('workspaces/1', '{}'))->toBeTrue();
+    expect(($this->hub)('http://hub.test/mercure')->publish(['workspaces/1', 'members/7'], '{}'))->toBeTrue();
 
     Http::assertSent(function (Request $request): bool {
         $claims = JWT::decode(substr($request->header('Authorization')[0], 7), new Key(app(LiveKeys::class)->publisher, 'HS256'));
 
-        return $request->data() === ['topic' => 'workspaces/1', 'data' => '{}', 'private' => 'on']
+        return $request->body() === 'topic=workspaces%2F1&topic=members%2F7&data=%7B%7D&private=on'
+            && $request->hasHeader('Content-Type', 'application/x-www-form-urlencoded')
             && $claims->authorization_details[0]->actions === ['publish']
             && $claims->exp - $claims->iat === 60;
     });
@@ -38,11 +39,11 @@ it('leaves a dead hub alone for a while and then tries again', function () {
     $hub = ($this->hub)('http://127.0.0.1:9/mercure');
     $startedAt = hrtime(true);
 
-    expect($hub->publish('workspaces/1', '{}'))->toBeFalse()
+    expect($hub->publish(['workspaces/1'], '{}'))->toBeFalse()
         ->and($hub->isReady())->toBeFalse();
 
     foreach (range(1, 50) as $ignored) {
-        $hub->publish('workspaces/1', '{}');
+        $hub->publish(['workspaces/1'], '{}');
     }
 
     expect((hrtime(true) - $startedAt) / 1e9)->toBeLessThan(1.5);

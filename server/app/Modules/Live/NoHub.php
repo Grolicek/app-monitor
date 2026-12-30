@@ -16,7 +16,7 @@ final readonly class NoHub implements Hub
         return false;
     }
 
-    public function publish(string $topic, string $message): bool
+    public function publish(array $topics, string $message): bool
     {
         return false;
     }

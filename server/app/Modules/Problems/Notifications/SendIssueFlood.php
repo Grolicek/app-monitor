@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Modules\Problems\Notifications;
 
+use App\Core\Enums\NotificationReason;
 use App\Core\Events\IssueFloodStarted;
 
 final readonly class SendIssueFlood
 {
     public function __construct(
         private ChannelSelector $channels,
+        private MemberSelector $members,
         private DeliveryPlanner $deliveries,
         private MessageBuilder $messages,
     ) {}
@@ -24,8 +26,21 @@ final readonly class SendIssueFlood
 
         $message = $this->messages->issueFlood($project, $event->maximumPerHour);
 
-        foreach ($this->channels->ordinary($project->workspace, $project->id, null) as $channel) {
-            $this->deliveries->forMessage($channel, $message, "issue-flood:{$project->id}:".now()->format('YmdH'));
+        $key = "issue-flood:{$project->id}:".now()->format('YmdH');
+        $channels = $this->channels->ordinary($project->workspace, $project->id, null);
+
+        foreach ($channels as $channel) {
+            $this->deliveries->forMessage($channel, $message, $key);
+        }
+
+        foreach ($this->members->ordinary($project->workspace, $project->id, null) as $member) {
+            $this->deliveries->forMember(
+                $member,
+                NotificationReason::IssueFlood,
+                PersonalMessages::floodPlan($project, $event->maximumPerHour),
+                $key,
+                SharedAddresses::reach($channels, $member),
+            );
         }
     }
 }

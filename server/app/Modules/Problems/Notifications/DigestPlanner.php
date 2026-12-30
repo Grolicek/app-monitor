@@ -8,6 +8,7 @@ use App\Core\Enums\NotificationReason;
 use App\Core\Enums\ProblemActivityType;
 use App\Core\Enums\ProblemState;
 use App\Models\Channel;
+use App\Models\Membership;
 use App\Models\Problem;
 use App\Models\Workspace;
 use App\Modules\Problems\Recording\ProblemTransitions;
@@ -17,7 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * One summary each working morning for every ordinary channel, in the timezone of the workspace.
+ * One summary each working morning for every ordinary channel and every member who wants mail, in the timezone of the workspace.
  */
 final readonly class DigestPlanner
 {
@@ -27,6 +28,7 @@ final readonly class DigestPlanner
 
     public function __construct(
         private ChannelSelector $channels,
+        private MemberSelector $members,
         private DeliveryPlanner $deliveries,
         private MessageBuilder $messages,
         private ProblemTransitions $transitions,
@@ -61,8 +63,14 @@ final readonly class DigestPlanner
         );
 
         DB::transaction(function () use ($workspace, $announced, $observed, $date, $localNow): void {
-            foreach ($this->digestChannels($workspace) as $channel) {
+            $channels = $this->digestChannels($workspace);
+
+            foreach ($channels as $channel) {
                 $this->planChannel($channel, $workspace, $announced, $date, $localNow);
+            }
+
+            foreach ($this->members->of($workspace) as $member) {
+                $this->planMember($member, $channels, $announced, $date, $localNow);
             }
 
             $this->observe($observed);
@@ -107,6 +115,39 @@ final readonly class DigestPlanner
     }
 
     /**
+     * A mail channel replaces the own summary only when it reports every problem of it to the same address.
+     *
+     * @param  Collection<int, Channel>  $channels
+     * @param  Collection<int, Problem>  $problems
+     */
+    private function planMember(Membership $member, Collection $channels, Collection $problems, string $date, CarbonImmutable $localNow): void
+    {
+        $covered = $problems->filter(fn (Problem $problem): bool => $this->members->covers(
+            $member,
+            $problem->environment->project_id,
+            $problem->severity,
+        ))->values();
+
+        if ($covered->isEmpty()) {
+            $this->deliveries->skip($member, NotificationReason::Digest, "digest:{$date}");
+
+            return;
+        }
+
+        $complete = $channels->filter(fn (Channel $channel): bool => $covered->every(
+            fn (Problem $problem): bool => $this->channels->covers($channel, $problem->environment->project_id, $problem->severity),
+        ));
+
+        $this->deliveries->forMember(
+            $member,
+            NotificationReason::Digest,
+            PersonalMessages::digestPlan($covered, $localNow->subWeekday()),
+            "digest:{$date}",
+            SharedAddresses::reach($complete, $member),
+        );
+    }
+
+    /**
      * @param  Collection<int, Problem>  $problems
      */
     private function observe(Collection $problems): void
@@ -138,15 +179,16 @@ final readonly class DigestPlanner
     }
 
     /**
-     * @return iterable<Channel>
+     * @return Collection<int, Channel>
      */
-    private function digestChannels(Workspace $workspace): iterable
+    private function digestChannels(Workspace $workspace): Collection
     {
         return Channel::query()
             ->where('workspace_id', $workspace->id)
             ->where('is_enabled', true)
             ->where('is_escalation', false)
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->toBase();
     }
 }

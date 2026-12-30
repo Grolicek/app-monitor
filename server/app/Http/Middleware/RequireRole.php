@@ -14,7 +14,7 @@ final class RequireRole
 {
     public function handle(Request $request, Closure $next, string $minimum): Response
     {
-        $role = Access::role($request);
+        $role = Access::of($request)->role;
         $isAllowed = $minimum === MemberRole::Owner->value ? $role->canManage() : $role->canAct();
         abort_unless($isAllowed, 403);
 

@@ -38,7 +38,7 @@ final readonly class ModelChanges
 
     private const array OF_PROBLEMS = [ProblemActivity::class, ProblemIssue::class];
 
-    private const array OF_WORKSPACES = [Project::class, Channel::class, Export::class, Membership::class];
+    private const array OF_WORKSPACES = [Channel::class, Export::class, Membership::class];
 
     private const array OWN_NOTES = ['summary', 'summarized_at', 'updated_at'];
 
@@ -60,13 +60,8 @@ final readonly class ModelChanges
 
         $this->on(Environment::class, fn (Model $record) => $this->changes()->environment((int) $record->getKey(), ChangedPart::Settings));
         $this->on(Workspace::class, fn (Model $record) => $this->changes()->workspace((int) $record->getKey()));
-        $this->on(IssueConnection::class, function (Model $record): void {
-            $workspaceId = Project::query()->whereKey($record->getAttribute('project_id'))->value('workspace_id');
-
-            if ($workspaceId !== null) {
-                $this->changes()->workspace((int) $workspaceId);
-            }
-        });
+        $this->on(Project::class, fn (Model $record) => $this->changes()->project((int) $record->getKey()));
+        $this->on(IssueConnection::class, fn (Model $record) => $this->changes()->project((int) $record->getAttribute('project_id')));
     }
 
     /**

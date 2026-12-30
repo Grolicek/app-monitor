@@ -11,6 +11,7 @@ use App\Core\Enums\ProblemState;
 use App\Core\Enums\Severity;
 use App\Models\Channel;
 use App\Models\Environment;
+use App\Models\Membership;
 use App\Models\NotificationDelivery;
 use App\Models\Problem;
 use App\Modules\Problems\Recording\ProblemTransitions;
@@ -28,6 +29,7 @@ final readonly class NotificationPlanner
 
     public function __construct(
         private ChannelSelector $channels,
+        private MemberSelector $members,
         private DeliveryPlanner $deliveries,
         private ProblemTransitions $transitions,
         private QuietPeriods $quiet,
@@ -62,20 +64,23 @@ final readonly class NotificationPlanner
         }
 
         $this->claim($problem, ProblemState::Resolved, 'alerted_at', $problem->alerted_at, ['alerted_at' => null], function () use ($problem): void {
-            $sentTo = NotificationDelivery::query()
+            $deliveries = NotificationDelivery::query()
                 ->where('problem_id', $problem->id)
                 ->where('episode', $problem->episode)
                 ->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Sending, DeliveryStatus::Delivered])
                 ->distinct()
-                ->pluck('channel_id');
+                ->get(['channel_id', 'membership_id']);
 
-            if ($sentTo->isEmpty() && $problem->environment->project->observe_only) {
+            if ($deliveries->isEmpty() && $problem->environment->project->observe_only) {
                 $this->observe($problem, NotificationReason::Resolved);
             }
 
-            foreach (Channel::query()->whereIn('id', $sentTo)->where('is_enabled', true)->get() as $channel) {
-                $this->deliveries->forProblem($channel, $problem, NotificationReason::Resolved);
-            }
+            $channels = Channel::query()->whereIn('id', $deliveries->pluck('channel_id')->filter())->where('is_enabled', true)->get()->toBase();
+            $members = $this->members->among(
+                array_values($deliveries->pluck('membership_id')->filter()->all()),
+                $problem->environment->project_id,
+            );
+            $this->deliver($problem, NotificationReason::Resolved, $channels, $members);
         });
     }
 
@@ -110,15 +115,16 @@ final readonly class NotificationPlanner
         }
 
         $channels = $this->ordinaryChannels($problem);
+        $members = $this->ordinaryMembers($problem);
 
-        if ($channels->isEmpty() && ! $problem->environment->project->observe_only) {
+        if ($channels->isEmpty() && $members->isEmpty() && ! $problem->environment->project->observe_only) {
             return;
         }
 
         $change = ['alerted_at' => now(), 'last_notified_at' => now()];
 
-        $this->claim($problem, ProblemState::Open, 'alerted_at', null, $change, function () use ($problem, $channels): void {
-            $this->announce($problem, $this->openingReason($problem), $channels);
+        $this->claim($problem, ProblemState::Open, 'alerted_at', null, $change, function () use ($problem, $channels, $members): void {
+            $this->announce($problem, $this->openingReason($problem), $channels, $members);
         });
     }
 
@@ -151,7 +157,7 @@ final readonly class NotificationPlanner
         }
 
         $this->claim($problem, ProblemState::Open, 'escalated_at', null, ['escalated_at' => now()], function () use ($problem, $channels): void {
-            $this->announce($problem, NotificationReason::Escalated, $channels);
+            $this->announce($problem, NotificationReason::Escalated, $channels, new Collection);
         });
     }
 
@@ -165,14 +171,15 @@ final readonly class NotificationPlanner
         }
 
         $this->claim($problem, ProblemState::Open, 'last_notified_at', $problem->last_notified_at, ['last_notified_at' => now()], function () use ($problem): void {
-            $this->announce($problem, NotificationReason::Reminder, $this->ordinaryChannels($problem), ':'.now()->format('YmdHi'));
+            $this->announce($problem, NotificationReason::Reminder, $this->ordinaryChannels($problem), $this->ordinaryMembers($problem), ':'.now()->format('YmdHi'));
         });
     }
 
     /**
      * @param  Collection<int, Channel>  $channels
+     * @param  Collection<int, Membership>  $members
      */
-    private function announce(Problem $problem, NotificationReason $reason, Collection $channels, string $suffix = ''): void
+    private function announce(Problem $problem, NotificationReason $reason, Collection $channels, Collection $members, string $suffix = ''): void
     {
         if ($problem->environment->project->observe_only) {
             $this->observe($problem, $reason, $channels);
@@ -180,8 +187,21 @@ final readonly class NotificationPlanner
             return;
         }
 
+        $this->deliver($problem, $reason, $channels, $members, $suffix);
+    }
+
+    /**
+     * @param  Collection<int, Channel>  $channels
+     * @param  Collection<int, Membership>  $members
+     */
+    private function deliver(Problem $problem, NotificationReason $reason, Collection $channels, Collection $members, string $suffix = ''): void
+    {
         foreach ($channels as $channel) {
             $this->deliveries->forProblem($channel, $problem, $reason, $suffix);
+        }
+
+        foreach ($members as $member) {
+            $this->deliveries->forProblem($member, $problem, $reason, $suffix, SharedAddresses::reach($channels, $member));
         }
     }
 
@@ -219,6 +239,16 @@ final readonly class NotificationPlanner
         $project = $problem->environment->project;
 
         return $this->channels->ordinary($project->workspace, $project->id, $problem->severity);
+    }
+
+    /**
+     * @return Collection<int, Membership>
+     */
+    private function ordinaryMembers(Problem $problem): Collection
+    {
+        $project = $problem->environment->project;
+
+        return $this->members->ordinary($project->workspace, $project->id, $problem->severity);
     }
 
     /**

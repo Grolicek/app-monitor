@@ -9,6 +9,7 @@ use App\Http\Api\Queries\WorkspaceOverview;
 use App\Http\Api\Support\Access;
 use App\Http\Api\Support\Answer;
 use App\Models\Problem;
+use App\Models\User;
 use App\Models\Workspace;
 use App\Modules\Issues\FixService;
 use App\Modules\Issues\IssueException;
@@ -17,11 +18,14 @@ use App\Modules\Problems\ProblemActions;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final readonly class ProblemActionController
 {
     private const int LONGEST_MUTE_MINUTES = 525_600;
+
+    private const int TRANSACTION_ATTEMPTS = 3;
 
     public function __construct(
         private ProblemActions $actions,
@@ -69,14 +73,11 @@ final readonly class ProblemActionController
     public function assign(Request $request, Workspace $workspace, Problem $problem): JsonResponse
     {
         $input = $request->validate(['userId' => ['present', 'nullable', 'integer', 'min:1', 'max_digits:18']]);
-        $owner = null;
 
-        if ($input['userId'] !== null) {
-            $owner = $workspace->users()->whereKey((int) $input['userId'])->first()
-                ?? throw ValidationException::withMessages(['userId' => __('Choose a member of this workspace.')]);
-        }
-
-        $this->actions->assign($problem, $request->user(), $owner);
+        DB::transaction(function () use ($request, $workspace, $problem, $input): void {
+            $owner = $input['userId'] === null ? null : $this->assignable($workspace, $problem, (int) $input['userId']);
+            $this->actions->assign($problem, $request->user(), $owner);
+        }, self::TRANSACTION_ATTEMPTS);
 
         return $this->fresh($request, $workspace, $problem);
     }
@@ -103,6 +104,20 @@ final readonly class ProblemActionController
         return $this->fresh($request, $workspace, $problem);
     }
 
+    /**
+     * The lock keeps the access of the person in place until the problem is theirs.
+     */
+    private function assignable(Workspace $workspace, Problem $problem, int $userId): User
+    {
+        $membership = $workspace->memberships()->active()->where('user_id', $userId)->sharedLock()->first();
+
+        if ($membership === null || ! $membership->seesProject($problem->environment->project_id)) {
+            throw ValidationException::withMessages(['userId' => __('Choose an active member who can see this project.')]);
+        }
+
+        return $membership->user;
+    }
+
     private function reportingFailures(string $field, Closure $action): void
     {
         try {
@@ -114,8 +129,9 @@ final readonly class ProblemActionController
 
     private function fresh(Request $request, Workspace $workspace, Problem $problem): JsonResponse
     {
-        $this->overview->forget($workspace);
+        $access = Access::of($request);
+        $this->overview->forget($workspace, $access);
 
-        return Answer::record($this->details->read($problem->id, Access::role($request)));
+        return Answer::record($this->details->read($problem->id, $access));
     }
 }

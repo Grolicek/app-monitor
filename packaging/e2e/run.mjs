@@ -105,6 +105,45 @@ async function prove(installation) {
         return `The signal arrived after ${Math.round(signal.receivedAt - sentAt)} ms`;
     });
 
+    await step('Limited people hear and open only their own project', async () => {
+        const baseUrl = await installation.webUrl();
+        const other = await browser.expect('POST', `${workspace}/projects`, { name: 'Hidden', platform: 'other', observeOnly: true });
+        const projects = await browser.expect('GET', `${workspace}/projects`);
+        const join = async (name, projectId) => {
+            const invited = await browser.expect('POST', `${workspace}/members`, {
+                name, email: `${name.toLowerCase()}@example.com`, role: 'member', projectIds: [projectId],
+            });
+            const link = new URL(invited.inviteUrl);
+            const person = new Browser(baseUrl);
+            await person.expect('GET', '/api/v1/session');
+            await person.expect('POST', `/api/v1${link.pathname}${link.search}`, { name, password: OWNER.password });
+            await person.expect('GET', '/api/v1/session');
+            await person.expect('POST', '/api/v1/live');
+            const stream = new LiveStream();
+            const status = await stream.open(baseUrl, person.cookie('monitor_live'));
+            assert(status === 200, `The stream of ${name} answered ${status}`);
+
+            return { person, stream };
+        };
+        const insider = await join('Insider', projects.find((project) => project.name === 'Shop').id);
+        const outsider = await join('Outsider', projects.find((project) => project.name === 'Hidden').id);
+        const answer = await fetch(`${baseUrl}/api/v1/ingest/events`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${environment.token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ events: [{ type: 'log', name: 'Access proof', occurredAt: new Date().toISOString() }] }),
+        });
+        assert(answer.ok, `The event answered ${answer.status}`);
+        await pause(2500);
+        const heard = [insider, outsider].map(({ stream }) => stream.signals.filter((signal) => signal.environment === environment.environmentId).length);
+        const opened = await Promise.all([insider, outsider].map(async ({ person }) => (await person.request('GET', `${workspace}/environments/${environment.environmentId}`)).status));
+        [insider, outsider].forEach(({ stream }) => stream.close());
+        await browser.expect('DELETE', `${workspace}/projects/${other.slug}`);
+        assert(heard[0] > 0 && heard[1] === 0, `The signals were ${heard.join(' and ')}`);
+        assert(opened.join() === '200,404', `The environment answered ${opened.join(' and ')}`);
+
+        return 'The insider heard the event and the outsider got nothing but 404';
+    });
+
     await requiredStep('The application connects through the agent', async () => {
         await installation.startApplication(environment.token);
         const { stdout } = await podman('exec', installation.name('application'), 'php', 'artisan', 'monitor:install', '--no-interaction', '--no-ansi');

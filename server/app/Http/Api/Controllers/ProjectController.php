@@ -6,6 +6,7 @@ namespace App\Http\Api\Controllers;
 
 use App\Http\Api\Queries\ProjectDetails;
 use App\Http\Api\Queries\WorkspaceOverview;
+use App\Http\Api\Support\Access;
 use App\Http\Api\Support\Answer;
 use App\Http\Api\Support\EnvironmentRemover;
 use App\Http\Api\Support\UniqueSlug;
@@ -18,9 +19,9 @@ final readonly class ProjectController
 {
     public function __construct(private ProjectDetails $details, private WorkspaceOverview $overview) {}
 
-    public function index(Workspace $workspace): JsonResponse
+    public function index(Workspace $workspace, Access $access): JsonResponse
     {
-        return Answer::list($this->details->read($workspace->projects()->orderBy('name')->orderBy('id')->get()));
+        return Answer::list($this->details->read($access->projects()->orderBy('name')->orderBy('id')->get()));
     }
 
     public function show(Workspace $workspace, Project $project): JsonResponse

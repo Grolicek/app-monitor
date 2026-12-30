@@ -23,10 +23,10 @@ final class MessageBuilder
 
     private const int MAXIMUM_DIGEST_ITEMS = 25;
 
-    public function forProblem(Problem $problem, NotificationReason $reason): ProblemMessage
+    public function forProblem(Problem $problem, NotificationReason $reason, ?string $locale = null): ProblemMessage
     {
         $problem->loadMissing(['environment.project.workspace', 'service']);
-        $workspace = $problem->environment->project->workspace;
+        $workspace = $this->speaking($problem->environment->project->workspace, $locale);
 
         return new ProblemMessage(
             reason: $reason,
@@ -52,8 +52,9 @@ final class MessageBuilder
     /**
      * @param  Collection<int, Problem>  $problems  The most urgent first, with environment and project loaded.
      */
-    public function digest(Workspace $workspace, Collection $problems, CarbonImmutable $newSince): ProblemMessage
+    public function digest(Workspace $workspace, Collection $problems, CarbonImmutable $newSince, ?string $locale = null): ProblemMessage
     {
+        $workspace = $this->speaking($workspace, $locale);
         $locale = $workspace->locale;
         $total = $problems->count();
         $shown = $problems->take(self::MAXIMUM_DIGEST_ITEMS);
@@ -87,9 +88,9 @@ final class MessageBuilder
         );
     }
 
-    public function issueFlood(Project $project, int $limit): ProblemMessage
+    public function issueFlood(Project $project, int $limit, ?string $locale = null): ProblemMessage
     {
-        $workspace = $project->workspace;
+        $workspace = $this->speaking($project->workspace, $locale);
 
         return new ProblemMessage(
             reason: NotificationReason::IssueFlood,
@@ -112,6 +113,14 @@ final class MessageBuilder
             url: $this->listUrl($workspace),
             locale: $workspace->locale,
         );
+    }
+
+    /**
+     * A member reads the message in the own language, a channel in the one of the workspace.
+     */
+    private function speaking(Workspace $workspace, ?string $locale): Workspace
+    {
+        return $locale === null ? $workspace : (clone $workspace)->setAttribute('locale', $locale);
     }
 
     private function summary(Problem $problem, NotificationReason $reason, Workspace $workspace): string

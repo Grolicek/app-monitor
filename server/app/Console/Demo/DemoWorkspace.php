@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Console\Demo;
 
 use App\Core\Enums\EventType;
-use App\Core\Enums\MemberRole;
 use App\Core\Enums\ServiceStatus;
 use App\Core\Enums\Severity;
 use App\Http\Api\Support\AccessToken;
@@ -27,7 +26,7 @@ final class DemoWorkspace
 {
     public const string SLUG = 'demo';
 
-    public const string OWNER_EMAIL = 'demo@example.com';
+    public const string OWNER_EMAIL = DemoPeople::OWNER_EMAIL;
 
     private const int PRODUCTION_TRACES = 420;
 
@@ -41,6 +40,7 @@ final class DemoWorkspace
         private readonly TrafficWriter $traffic,
         private readonly EventWriter $events,
         private readonly DemoRandom $random,
+        private readonly DemoPeople $people,
     ) {}
 
     public function replace(#[SensitiveParameter] string $password): Workspace
@@ -51,8 +51,7 @@ final class DemoWorkspace
             $workspace = Workspace::query()->create([
                 'name' => 'Demo', 'slug' => self::SLUG, 'settings' => [Workspace::DEMO_MARK => true, 'digestTime' => '08:00'],
             ]);
-            $owner = $this->person($workspace, 'Dana Novak', self::OWNER_EMAIL, MemberRole::Owner, $password);
-            $colleague = $this->person($workspace, 'Marek Horvath', 'marek@example.com', MemberRole::Member, Str::random(40));
+            $owner = $this->people->owner($workspace, $now, $password);
             $environments = [];
 
             foreach (DemoCatalog::projects() as $definition) {
@@ -69,6 +68,8 @@ final class DemoWorkspace
                 }
             }
 
+            $this->people->addOthers($workspace, $now);
+            $colleague = User::query()->where('email', DemoPeople::COLLEAGUE_EMAIL)->firstOrFail();
             $this->checks($environments, $now);
             $connection = $workspace->projects()->where('slug', 'shop')->firstOrFail()->issueConnection()->create([
                 'type' => 'gitlab',
@@ -79,6 +80,20 @@ final class DemoWorkspace
 
             return $workspace;
         });
+    }
+
+    /**
+     * Completes the people of an existing demo and leaves everything else in it alone.
+     */
+    public function addPeople(): void
+    {
+        $workspace = Workspace::query()->where('slug', self::SLUG)->first();
+
+        if ($workspace === null || ! $workspace->isDemo()) {
+            throw new RuntimeException('There is no demo workspace yet. Run this command without --people first.');
+        }
+
+        $this->people->addOthers($workspace, CarbonImmutable::now()->startOfSecond());
     }
 
     private function removePrevious(): void
@@ -94,27 +109,6 @@ final class DemoWorkspace
         }
 
         $previous->delete();
-    }
-
-    private function person(Workspace $workspace, string $name, string $email, MemberRole $role, #[SensitiveParameter] string $password): User
-    {
-        $user = User::query()->firstOrNew(['email' => $email]);
-
-        if ($user->exists && $user->memberships()->exists()) {
-            throw new RuntimeException("The account {$email} belongs to another workspace.");
-        }
-
-        $user->forceFill([
-            'name' => $name,
-            'password' => $password,
-            'invited_at' => null,
-            'two_factor_secret' => null,
-            'two_factor_recovery_codes' => null,
-            'two_factor_confirmed_at' => null,
-        ])->save();
-        $workspace->memberships()->create(['user_id' => $user->id, 'role' => $role]);
-
-        return $user;
     }
 
     /** @param  array<string, mixed>  $values */

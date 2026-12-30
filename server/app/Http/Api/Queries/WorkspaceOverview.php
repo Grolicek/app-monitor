@@ -7,6 +7,7 @@ namespace App\Http\Api\Queries;
 use App\Core\Enums\ServiceStatus;
 use App\Http\Api\Resources\PlaceResource;
 use App\Http\Api\Resources\ProblemResource;
+use App\Http\Api\Support\Access;
 use App\Http\Api\Support\Format;
 use App\Models\Environment;
 use App\Models\Release;
@@ -15,6 +16,8 @@ use Illuminate\Contracts\Cache\Repository;
 
 final readonly class WorkspaceOverview
 {
+    private const string CACHE_PREFIX = 'api:overview:';
+
     private const int CACHE_SECONDS = 1;
 
     private const int SHOWN_PROBLEMS = 10;
@@ -32,26 +35,31 @@ final readonly class WorkspaceOverview
     ) {}
 
     /** @return array<string, mixed> */
-    public function read(Workspace $workspace): array
+    public function read(Access $access): array
     {
         return $this->cache->remember(
-            $this->key($workspace),
+            self::CACHE_PREFIX.$access->key(),
             self::CACHE_SECONDS,
-            fn (): array => $this->build($workspace),
+            fn (): array => $this->build($access),
         );
     }
 
-    public function forget(Workspace $workspace): void
+    /**
+     * Forgets the answer for everybody who sees all projects and for the given member. Others wait for its short life.
+     */
+    public function forget(Workspace $workspace, ?Access $access = null): void
     {
-        $this->cache->forget($this->key($workspace));
+        $this->cache->forget(self::CACHE_PREFIX.Access::keyOfEverything($workspace));
+
+        if ($access !== null) {
+            $this->cache->forget(self::CACHE_PREFIX.$access->key());
+        }
     }
 
     /** @return array<string, mixed> */
-    private function build(Workspace $workspace): array
+    private function build(Access $access): array
     {
-        $environments = $this->summaries->for(Environment::query()
-            ->with('project')
-            ->whereRelation('project', 'workspace_id', $workspace->id)
+        $environments = $this->summaries->for($access->within(Environment::query()->with('project'), 'project')
             ->get()
             ->toBase());
 
@@ -69,9 +77,9 @@ final readonly class WorkspaceOverview
                 'services' => count($serviceStatuses),
                 'silentServices' => count(array_keys($serviceStatuses, ServiceStatus::Silent->value, true)),
             ],
-            'problems' => array_map(ProblemResource::summary(...), $this->problems->mostUrgent($workspace, self::SHOWN_PROBLEMS)),
+            'problems' => array_map(ProblemResource::summary(...), $this->problems->mostUrgent($access, self::SHOWN_PROBLEMS)),
             'environments' => $environments,
-            'releases' => $this->releases($workspace),
+            'releases' => $this->releases($access),
         ];
     }
 
@@ -112,11 +120,9 @@ final readonly class WorkspaceOverview
     }
 
     /** @return list<array<string, mixed>> */
-    private function releases(Workspace $workspace): array
+    private function releases(Access $access): array
     {
-        $releases = Release::query()
-            ->with('environment.project')
-            ->whereRelation('environment.project', 'workspace_id', $workspace->id)
+        $releases = $access->within(Release::query()->with('environment.project'), 'environment.project')
             ->orderByDesc('deployed_at')
             ->orderByDesc('id')
             ->limit(self::SHOWN_RELEASES)
@@ -127,10 +133,5 @@ final readonly class WorkspaceOverview
             'place' => PlaceResource::of($release->environment),
             'deployedAt' => Format::time($release->deployed_at),
         ])->all());
-    }
-
-    private function key(Workspace $workspace): string
-    {
-        return "api:overview:{$workspace->id}";
     }
 }

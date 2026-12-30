@@ -53,7 +53,7 @@ Every role applies missing database migrations when it starts. A lock in the dat
 
 ## The first alert
 
-1. Open Settings, Notifications and add a channel. A webhook, a Nextcloud Talk conversation and mail are available. Mail needs the `MAIL_` lines in `.env` first, and `docker compose up --detach` after changing them. [Mail through Microsoft 365](#mail-through-microsoft-365) needs no SMTP. `docker compose exec web php artisan monitor:mail you@example.com` sends a test message.
+1. Open Settings, Notifications and add a channel. Channels are for shared places. Each person can also turn on own mail for chosen projects. A webhook, a Nextcloud Talk conversation and mail are available. Mail needs the `MAIL_` lines in `.env` first, and `docker compose up --detach` after changing them. [Mail through Microsoft 365](#mail-through-microsoft-365) needs no SMTP. `docker compose exec web php artisan monitor:mail you@example.com` sends a test message.
 2. Press Send test.
 3. Open Settings, Projects, create a project with the platform `other` and turn observe mode off. Observe mode shows problems and sends nothing.
 4. Add an environment, mark it as production and copy its token.

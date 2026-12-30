@@ -13,20 +13,23 @@ use App\Models\Export;
 use App\Models\Membership;
 use App\Models\Problem;
 use App\Models\Service;
-use App\Models\Workspace;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Swaps every route parameter for a record that is proven to belong to the workspace of the signed in member.
+ * Swaps every route parameter for a record that the signed in member may see. Unknown and forbidden answer alike.
  */
 final class ResolveWorkspace
 {
     private const int LONGEST_ID = 18;
+
+    private const int SEEN_PRECISION_MINUTES = 5;
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -34,15 +37,16 @@ final class ResolveWorkspace
         $membership = Membership::query()
             ->with('workspace')
             ->where('user_id', $request->user()->getKey())
-            ->whereNull('invited_at')
+            ->active()
             ->whereRelation('workspace', 'slug', (string) $route->parameter('workspace'))
             ->first();
         abort_if($membership === null, 404);
 
-        Access::grant($request, $membership);
+        $access = Access::grant($request, $membership);
+        $this->rememberVisit($membership);
 
         foreach ($route->parameters() as $name => $value) {
-            $record = $name === 'workspace' ? $membership->workspace : $this->find($name, (string) $value, $membership->workspace);
+            $record = $name === 'workspace' ? $access->workspace : $this->find($name, (string) $value, $access);
             abort_if($record === null, 404);
             $route->setParameter($name, $record);
         }
@@ -50,31 +54,40 @@ final class ResolveWorkspace
         return $next($request);
     }
 
-    private function find(string $name, string $value, Workspace $workspace): ?Model
+    private function rememberVisit(Membership $membership): void
+    {
+        $threshold = CarbonImmutable::now()->subMinutes(self::SEEN_PRECISION_MINUTES);
+
+        if ($membership->last_seen_at === null || $membership->last_seen_at->isBefore($threshold)) {
+            DB::table('memberships')->where('id', $membership->id)->update(['last_seen_at' => CarbonImmutable::now()]);
+        }
+    }
+
+    private function find(string $name, string $value, Access $access): ?Model
     {
         if ($name === 'project') {
-            return $workspace->projects()->where('slug', $value)->first();
+            return $access->projects()->where('slug', $value)->first();
         }
 
         if (! ctype_digit($value) || strlen($value) > self::LONGEST_ID) {
             return null;
         }
 
-        return $this->ownedRecords($name, $workspace)->whereKey((int) $value)->first();
+        return $this->visibleRecords($name, $access)->whereKey((int) $value)->first();
     }
 
     /** @return Builder<covariant Model> */
-    private function ownedRecords(string $name, Workspace $workspace): Builder
+    private function visibleRecords(string $name, Access $access): Builder
     {
         return match ($name) {
-            'channel' => Channel::query()->where('workspace_id', $workspace->id),
-            'export' => Export::query()->where('workspace_id', $workspace->id),
-            'membership' => Membership::query()->where('workspace_id', $workspace->id)->with('user'),
-            'environment' => Environment::query()->with('project')->whereRelation('project', 'workspace_id', $workspace->id),
-            'check' => Check::query()->with('environment')->whereRelation('environment.project', 'workspace_id', $workspace->id),
-            'event' => Event::query()->with('environment')->whereRelation('environment.project', 'workspace_id', $workspace->id),
-            'problem' => Problem::query()->with('environment.project')->whereRelation('environment.project', 'workspace_id', $workspace->id),
-            'service' => Service::query()->with('environment.project')->whereRelation('environment.project', 'workspace_id', $workspace->id),
+            'channel' => Channel::query()->where('workspace_id', $access->workspace->id),
+            'export' => Export::query()->where('workspace_id', $access->workspace->id),
+            'membership' => Membership::query()->where('workspace_id', $access->workspace->id)->with('user'),
+            'environment' => $access->within(Environment::query()->with('project'), 'project'),
+            'check' => $access->within(Check::query()->with('environment'), 'environment.project'),
+            'event' => $access->within(Event::query()->with('environment'), 'environment.project'),
+            'problem' => $access->within(Problem::query()->with('environment.project'), 'environment.project'),
+            'service' => $access->within(Service::query()->with('environment.project'), 'environment.project'),
             default => throw new LogicException("Route parameter {$name} has no owner check"),
         };
     }

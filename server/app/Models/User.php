@@ -32,13 +32,13 @@ class User extends Authenticatable
     /** @return HasMany<Membership, $this> */
     public function activeMemberships(): HasMany
     {
-        return $this->memberships()->whereNull('invited_at');
+        return $this->memberships()->active();
     }
 
     /** @return BelongsToMany<Workspace, $this> */
     public function workspaces(): BelongsToMany
     {
-        return $this->belongsToMany(Workspace::class, 'memberships')->withPivot('role')->wherePivotNull('invited_at');
+        return $this->belongsToMany(Workspace::class, 'memberships')->withPivot('role')->wherePivotNull('invited_at')->wherePivotNull('blocked_at');
     }
 
     public function isPending(): bool
