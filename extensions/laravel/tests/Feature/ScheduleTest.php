@@ -15,15 +15,31 @@ it('records the runs of tasks and their failures', function (): void {
     Artisan::call('schedule:run');
     app(Recorder::class)->flush();
 
-    $tasks = array_column($this->delivery()->records('scheduled-task'), null, 'name');
+    $runs = $this->delivery()->records('scheduled-task');
+    $tasks = array_column($runs, null, 'name');
 
-    expect(array_keys($tasks))->toBe(['nightly-export', 'backup', 'skipped'])
+    expect(array_column($runs, 'status'))->toBe(['started', 'processed', 'started', 'failed', 'skipped'])
+        ->and(array_keys($tasks))->toBe(['nightly-export', 'backup', 'skipped'])
         ->and($tasks['nightly-export'])->toMatchArray(['status' => 'processed', 'cron' => '* * * * *', 'timezone' => 'UTC'])
         ->and($tasks['nightly-export']['_group'])->toBe(hash('xxh128', 'nightly-export,* * * * *,UTC'))
         ->and($tasks['backup'])->toMatchArray(['status' => 'failed', 'exception_preview' => 'Disk is full', 'timezone' => 'Europe/Vienna'])
         ->and($tasks['skipped']['status'])->toBe('skipped')
         ->and($this->delivery()->records('exception'))->toHaveCount(1)
         ->and($this->delivery()->records('exception')[0]['trace_id'])->toBe($tasks['backup']['trace_id']);
+});
+
+it('tells the start of a task before the task runs', function (): void {
+    $sentBefore = null;
+    Tasks::call(function () use (&$sentBefore): void {
+        $sentBefore = $this->delivery()->records('scheduled-task');
+    })->name('import')->everyMinute();
+
+    Artisan::call('schedule:run');
+    app(Recorder::class)->flush();
+    $end = $this->delivery()->records('scheduled-task')[1];
+
+    expect($sentBefore)->toHaveCount(1)
+        ->and($sentBefore[0])->toMatchArray(['name' => 'import', 'status' => 'started', 'duration' => null, 'timestamp' => $end['timestamp'], '_group' => $end['_group']]);
 });
 
 it('adds its own task and never reports it', function (): void {

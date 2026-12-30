@@ -53,6 +53,27 @@ it('turns a webhook into an event of the application', function (string $event, 
     ['resolved', ProblemResolved::class],
 ]);
 
+it('reads the body the server sends', function (): void {
+    $received = [];
+    Event::listen(ProblemWorsened::class, function (ProblemWorsened $event) use (&$received): void {
+        $received[] = $event;
+    });
+
+    deliver($this, (string) file_get_contents(__DIR__.'/../Fixtures/webhook.json'))->assertNoContent();
+
+    expect($received)->toHaveCount(1)
+        ->and(get_object_vars($received[0]->problem))->toBe([
+            'id' => 7,
+            'title' => 'The queue redis:default does not move',
+            'kind' => 'stuck_queue',
+            'severity' => 'critical',
+            'state' => 'acknowledged',
+            'occurrences' => 3,
+            'url' => 'https://monitor.example.com/acme/problems/7',
+        ])
+        ->and(get_object_vars($received[0]->place))->toBe(['project' => 'Shop', 'environment' => 'Production', 'service' => 'Worker']);
+});
+
 it('refuses a wrong signature and an old message', function (): void {
     Event::fake([ProblemOpened::class]);
 

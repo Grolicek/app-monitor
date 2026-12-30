@@ -27,12 +27,22 @@ final class TaskRecorder
     {
         try {
             $this->recorder->finish();
-            $this->recorder->begin('schedule', TaskDescription::of($event->task, $this->basePath)->name);
+            $execution = $this->recorder->begin('schedule', TaskDescription::of($event->task, $this->basePath)->name);
             $this->isRunning = true;
             memory_reset_peak_usage();
+            $this->announce($event->task, $execution);
         } catch (Throwable) {
             return;
         }
+    }
+
+    /**
+     * The start leaves at once, so the monitor does not take a long run for a missed one.
+     */
+    private function announce(Event $task, Execution $execution): void
+    {
+        $this->record($task, 'started', $execution->startedAt, null, '');
+        $this->recorder->flush();
     }
 
     /**
@@ -91,7 +101,7 @@ final class TaskRecorder
         $this->record($task, $status, $execution->startedAt, $execution->elapsedMicroseconds(), $message);
     }
 
-    private function record(Event $task, string $status, float $startedAt, int $duration, string $message): void
+    private function record(Event $task, string $status, float $startedAt, ?int $duration, string $message): void
     {
         try {
             $description = TaskDescription::of($task, $this->basePath);

@@ -1,0 +1,28 @@
+{
+    "event": "worsened",
+    "title": "The queue redis:default does not move",
+    "summary": "This problem has become critical. It has been open since 4 Mar 2026, 12:00.",
+    "problem": {
+        "id": 7,
+        "title": "The queue redis:default does not move",
+        "kind": "stuck_queue",
+        "severity": "critical",
+        "state": "acknowledged",
+        "occurrences": 3,
+        "url": "https://monitor.example.com/acme/problems/7",
+        "facts": [
+            { "label": "Project", "value": "Shop" },
+            { "label": "Environment", "value": "Production" },
+            { "label": "Service", "value": "Worker" },
+            { "label": "Started", "value": "4 Mar 2026, 12:00" },
+            { "label": "Waiting jobs", "value": "120" }
+        ]
+    },
+    "place": {
+        "project": "Shop",
+        "environment": "Production",
+        "isProduction": true,
+        "service": "Worker"
+    },
+    "items": []
+}
