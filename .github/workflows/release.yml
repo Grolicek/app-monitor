@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: Images and agent
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: mkdir build
+      - name: Build the server image
+        run: |
+          docker build --pull --file Containerfile --tag "monitor-server:${VERSION}" .
+          docker save "monitor-server:${VERSION}" | gzip > "build/monitor-server-${VERSION}-amd64.tar.gz"
+      - name: Build the agent image
+        run: |
+          docker build --pull --file agent/packaging/Containerfile --tag "monitor-agent:${VERSION}" agent
+          docker save "monitor-agent:${VERSION}" | gzip > "build/monitor-agent-${VERSION}-amd64.tar.gz"
+      - name: Take the static agent out of its image
+        run: |
+          container="$(docker create "monitor-agent:${VERSION}")"
+          docker cp "${container}:/monitor-agent" "build/monitor-agent-${VERSION}-linux-amd64"
+          docker rm "${container}"
+          "./build/monitor-agent-${VERSION}-linux-amd64" version
+      - name: Write the checksums
+        working-directory: build
+        run: sha256sum -- * > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monitor-${{ github.ref_name }}
+          path: build/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
