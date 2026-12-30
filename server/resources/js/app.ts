@@ -5,11 +5,14 @@ import App from './App.vue';
 import { markAnswered, markUnreachable } from './composables/useConnection';
 import { forgetUser } from './composables/useSession';
 import { i18n, preferredLocale, setLocale } from './i18n';
+import { reloadAfterUpdate } from './lib/pageLoading';
 import { createAppRouter } from './router';
 
 const MAXIMUM_RETRIES = 2;
 
 async function start(): Promise<void> {
+    reloadAfterUpdate();
+
     if (import.meta.env.DEV && import.meta.env.VITE_MOCK === '1') {
         const { installMock } = await import('./mocks');
         installMock();

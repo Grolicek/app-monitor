@@ -6,7 +6,15 @@ return [
 
     'product' => json_decode((string) file_get_contents(base_path('../product.json')), true),
 
-    'version' => env('MONITOR_VERSION', '0.1.0'),
+    'version' => env('MONITOR_VERSION') ?: 'dev',
+
+    'updates' => [
+        'is_automatic' => false,
+        'starts_at' => '03:00',
+        'window_hours' => 2,
+        'days' => [],
+        'keeps_backups' => 5,
+    ],
 
     'ingest' => [
         'session_ttl_seconds' => 3600,

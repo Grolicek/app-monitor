@@ -11,14 +11,25 @@ use App\Modules\Ingest\Http\Middleware\DecodeBody;
 use App\Modules\Ingest\Recording\EventRecorder;
 use App\Modules\Ingest\Sources\JsonEventSource;
 use App\Modules\Ingest\Storage\IntakeTransaction;
+use App\Modules\Ingest\Storage\Receipts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 final readonly class EventController
 {
-    public function __construct(private ModuleRegistry $modules, private EventRecorder $events, private IntakeTransaction $transaction) {}
+    private const string KEY_HEADER = 'Idempotency-Key';
 
+    public function __construct(
+        private ModuleRegistry $modules,
+        private EventRecorder $events,
+        private IntakeTransaction $transaction,
+        private Receipts $receipts,
+    ) {}
+
+    /**
+     * Equal events are ordinary, so only a sender that names its batch with a key has a repeat recognised.
+     */
     public function __invoke(Request $request): JsonResponse
     {
         $environment = AuthenticateMachine::environment($request);
@@ -29,9 +40,14 @@ final readonly class EventController
         }
 
         $source = $this->modules->get(Source::class, JsonEventSource::key());
-        $accepted = $this->transaction->run(
-            fn (): int => $this->events->record($environment, $source->read($environment, $delivery)),
-        );
+        $key = (string) $request->header(self::KEY_HEADER);
+        $accepted = $this->transaction->run(function () use ($environment, $delivery, $source, $key): int {
+            if ($key !== '' && ! $this->receipts->add($environment, self::KEY_HEADER.$key)) {
+                return 0;
+            }
+
+            return $this->events->record($environment, $source->read($environment, $delivery));
+        });
 
         return new JsonResponse(['accepted' => $accepted], 202);
     }

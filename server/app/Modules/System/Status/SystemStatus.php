@@ -15,6 +15,7 @@ use App\Modules\Mail\CertificateWatch;
 use App\Modules\SelfCheck\DatabaseProbe;
 use App\Modules\SelfCheck\SchedulerPulse;
 use App\Modules\SelfCheck\WaitingJobs;
+use App\Modules\Updates\UpdateHealth;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\Repository;
@@ -41,6 +42,7 @@ final readonly class SystemStatus
         private CertificateWatch $mailCertificate,
         private DirectoryTest $directory,
         private Repository $cache,
+        private UpdateHealth $updates,
     ) {}
 
     /** @return array<string, mixed> */
@@ -57,6 +59,7 @@ final readonly class SystemStatus
                 $this->ofMail(),
                 $this->ofDirectory(),
                 $this->ofStorage(),
+                $this->check('updates', ...$this->updates->read()),
             ],
             'facts' => $this->facts(),
         ];

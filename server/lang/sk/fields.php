@@ -112,9 +112,18 @@ return [
             'maximumMegabytes' => 'Najväčšia zásielka',
             'requestsPerMinute' => 'Zásielky jedného prostredia',
         ],
+        'updates' => [
+            'isAutomatic' => 'Inštalovať aktualizácie automaticky',
+            'startsAt' => 'Najskôr o',
+            'windowHours' => 'Ako dlho',
+            'days' => 'Dni',
+            'keepsBackups' => 'Počet uchovaných záloh',
+        ],
     ],
 
     'recipient' => 'Príjemca',
+
+    'version' => 'Verzia',
 
     'secret_again' => 'Adresa sa zmenila, preto znova zadajte: :field',
 

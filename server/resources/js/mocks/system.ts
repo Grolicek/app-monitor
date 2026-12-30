@@ -1,4 +1,13 @@
-import type { AccountSession, AuditEntry, Member, MemberDetail, SystemSection, SystemStatus } from '@/api/types';
+import type {
+    AccountSession,
+    AuditEntry,
+    Member,
+    MemberDetail,
+    SystemSection,
+    SystemStatus,
+    UpdateRun,
+    Updates,
+} from '@/api/types';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -105,6 +114,7 @@ const VALUES: Record<string, SystemSection['values']> = {
         watchdogUrl: null,
         healthToken: null,
     },
+    updates: { isAutomatic: true, startsAt: '03:00', windowHours: 2, days: [2, 4], keepsBackups: 5 },
     data: { eventDays: 14, metricDays: 395, queueSampleDays: 14, maximumMegabytes: 25, requestsPerMinute: 600 },
 };
 
@@ -186,3 +196,66 @@ export const directoryPeople = [
     { username: 'eva.kralova', name: 'Eva Kráľová', email: 'eva.kralova@example.com', isMember: false },
     { username: 'peter.novak', name: 'Peter Novák', email: 'peter@example.com', isMember: true },
 ];
+
+const pastRun: UpdateRun = {
+    id: 2,
+    from: '1.3.2',
+    to: '1.4.0',
+    status: 'succeeded',
+    step: 'verify',
+    trigger: 'person',
+    requestedBy: { id: 1, name: 'Jana Demo' },
+    message: null,
+    backup: { name: 'monitor-1.3.2.dump', bytes: 84_200_000 },
+    startedAt: ago(6 * DAY),
+    finishedAt: ago(6 * DAY),
+};
+let running: UpdateRun | null = null;
+let startedAt = 0;
+const MOCK_STEP_MS = 3000;
+
+export function updatesFor(scenario: string): Updates {
+    const steps = ['download', 'backup', 'prepare', 'switch', 'verify'] as const;
+    const step = running === null ? undefined : steps[Math.floor((Date.now() - startedAt) / MOCK_STEP_MS)];
+    const run = running === null || step === undefined ? null : { ...running, step };
+    const isMissing = scenario === 'nomail';
+
+    return {
+        version: '1.4.0',
+        isReleased: true,
+        updater: isMissing
+            ? { isConnected: false, seenAt: null, engine: null, version: null }
+            : { isConnected: true, seenAt: ago(12_000), engine: 'quadlet', version: '1.4.0' },
+        available: isMissing
+            ? null
+            : {
+                  version: '1.5.0',
+                  notes: '## New\n- People sign in with the directory\n- Updates with one press\n\n## Fixed\n- Folding no longer jumps',
+                  publishedAt: ago(DAY),
+              },
+        checkedAt: isMissing ? null : ago(40 * MINUTE),
+        checkError: null,
+        isChecking: false,
+        nextWindowAt: isMissing ? null : new Date(Date.now() + 13 * HOUR).toISOString(),
+        run,
+        runs: [
+            pastRun,
+            {
+                ...pastRun,
+                id: 1,
+                from: '1.3.1',
+                to: '1.3.2',
+                status: 'returned',
+                trigger: 'automatic',
+                requestedBy: null,
+                message: 'The new version did not become healthy within 90 seconds.',
+                finishedAt: ago(20 * DAY),
+            },
+        ],
+    };
+}
+
+export function startUpdate(): void {
+    startedAt = Date.now();
+    running = { ...pastRun, id: 3, from: '1.4.0', to: '1.5.0', status: 'running', finishedAt: null, backup: null };
+}

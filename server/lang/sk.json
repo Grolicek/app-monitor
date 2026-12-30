@@ -181,5 +181,13 @@
     "User name": "Používateľské meno",
     "You are in no group that may enter. Ask an administrator.": "Nie ste v žiadnej skupine, ktorá môže vstúpiť. Obráťte sa na správcu.",
     "You have no access here yet. Ask an owner of a workspace to add you.": "Zatiaľ tu nemáte prístup. Požiadajte vlastníka pracovného priestoru, aby vás pridal.",
-    "Your account was changed in the meantime. Sign in again.": "Váš účet sa medzitým zmenil. Prihláste sa znova."
+    "Your account was changed in the meantime. Sign in again.": "Váš účet sa medzitým zmenil. Prihláste sa znova.",
+    "An update is already waiting or running.": "Aktualizácia už čaká alebo beží.",
+    "No update is waiting.": "Žiadna aktualizácia nečaká.",
+    "The update has started and cannot be cancelled.": "Aktualizácia sa už začala a nedá sa zrušiť.",
+    "The updater gave no reason.": "Aktualizačný program neuviedol dôvod.",
+    "The updater on the host does not report, so nothing can be done from here.": "Aktualizačný program na hostiteľovi sa nehlási, preto sa odtiaľto nedá nič spustiť.",
+    "The updater sent an answer that the server does not understand.": "Aktualizačný program poslal odpoveď, ktorej server nerozumie.",
+    "The updater sent no news for 30 minutes. Look at its log on the host.": "Aktualizačný program sa 30 minút neohlásil. Pozrite si jeho log na hostiteľovi.",
+    "This version is not available. Look for updates again.": "Táto verzia nie je dostupná. Vyhľadajte aktualizácie znova."
 }

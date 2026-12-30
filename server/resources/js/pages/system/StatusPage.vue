@@ -23,6 +23,7 @@ const status = useServerQuery({
 });
 const ORDER: Status[] = ['critical', 'silent', 'warning', 'unknown', 'ok'];
 const PLACES: Record<string, string> = {
+    updates: 'system-updates',
     mail: 'system-mail',
     directory: 'system-directory',
 };

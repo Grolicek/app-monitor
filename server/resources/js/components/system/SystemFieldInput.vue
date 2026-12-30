@@ -12,6 +12,7 @@ import { useServerQuery } from '@/composables/useServerQuery';
 import { useText } from '@/i18n';
 import type { GroupRole, SystemField, SystemSectionKey } from '@/lib/systemSections';
 import { timeZones } from '@/lib/zones';
+import DaysField from './DaysField.vue';
 import GroupRolesField from './GroupRolesField.vue';
 
 const ICONS: Record<string, Component> = { none: MailX, smtp: Server, graph: Mail };
@@ -22,7 +23,7 @@ const props = defineProps<{
     hasSecret: boolean;
     error?: string;
 }>();
-const value = defineModel<string | boolean | GroupRole[]>({ required: true });
+const value = defineModel<string | boolean | GroupRole[] | number[]>({ required: true });
 const { t, te } = useText();
 const label = computed(() => t(`system.field.${props.section}.${props.field.name}`));
 const hint = computed(() => {
@@ -63,6 +64,7 @@ const cards = computed(() =>
 
 <template>
     <CheckField v-if="field.type === 'boolean'" v-bind="shared" v-model="value as boolean" />
+    <DaysField v-else-if="field.type === 'days'" v-bind="shared" v-model="value as number[]" />
     <GroupRolesField v-else-if="field.type === 'roles'" v-bind="shared" v-model="value as GroupRole[]" />
     <ChoiceCards
         v-else-if="field.type === 'cards'"

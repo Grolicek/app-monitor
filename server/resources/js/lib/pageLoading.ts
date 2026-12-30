@@ -20,6 +20,19 @@ async function fetchPages(router: Router): Promise<void> {
     }
 }
 
+const RELOADED_KEY = 'reloaded-for';
+
+/** After an update the files of the open version are gone, so the page loads the new version once. */
+export function reloadAfterUpdate(): void {
+    window.addEventListener('vite:preloadError', (event) => {
+        if (sessionStorage.getItem(RELOADED_KEY) !== window.location.href) {
+            event.preventDefault();
+            sessionStorage.setItem(RELOADED_KEY, window.location.href);
+            window.location.reload();
+        }
+    });
+}
+
 /** Shows the strip only for a slow page and fetches the code of the other pages once the first one rests. */
 export function trackNavigation(router: Router): void {
     let timer: ReturnType<typeof setTimeout> | undefined;

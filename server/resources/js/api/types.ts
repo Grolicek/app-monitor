@@ -408,7 +408,7 @@ export interface AuditEntry {
     createdAt: string;
 }
 
-export type SystemValue = string | number | boolean | string[] | { group: string; role: Role }[] | null;
+export type SystemValue = string | number | boolean | string[] | number[] | { group: string; role: Role }[] | null;
 
 export interface SystemSection {
     section: string;
@@ -429,6 +429,35 @@ export interface SystemStatus {
     version: string;
     startedChecks: { key: string; status: Status; value: string | null; at: string | null }[];
     facts: { key: string; value: string | number | null }[];
+}
+
+export type UpdateStep = 'download' | 'backup' | 'prepare' | 'switch' | 'verify';
+
+export interface UpdateRun {
+    id: number;
+    from: string;
+    to: string;
+    status: 'waiting' | 'running' | 'succeeded' | 'returned' | 'failed';
+    step: UpdateStep | null;
+    trigger: 'person' | 'automatic';
+    requestedBy: PersonReference | null;
+    message: string | null;
+    backup: { name: string; bytes: number } | null;
+    startedAt: string | null;
+    finishedAt: string | null;
+}
+
+export interface Updates {
+    version: string;
+    isReleased: boolean;
+    updater: { isConnected: boolean; seenAt: string | null; engine: string | null; version: string | null };
+    available: { version: string; notes: string; publishedAt: string | null } | null;
+    checkedAt: string | null;
+    checkError: string | null;
+    isChecking: boolean;
+    nextWindowAt: string | null;
+    run: UpdateRun | null;
+    runs: UpdateRun[];
 }
 
 export interface SystemWorkspace {

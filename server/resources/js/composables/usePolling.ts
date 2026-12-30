@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, type UseQueryReturnType } from '@tanstack/vue-query';
-import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
+import { computed, isRef, toValue, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue';
 import type { WorkspaceApi } from '@/api/endpoints';
 import { pollingInterval } from './useLive';
 import { useWorkspace } from './useWorkspace';
@@ -14,8 +14,12 @@ interface PollingOptions<T> {
     keepPrevious?: boolean;
 }
 
-export function intervalOf(every: number | false): number | false | ComputedRef<number> {
-    return every === false ? false : pollingInterval(every);
+export function intervalOf(every: number | false | Ref<number>): number | false | Ref<number> | ComputedRef<number> {
+    if (every === false || isRef(every)) {
+        return every;
+    }
+
+    return pollingInterval(every);
 }
 
 export function usePolling<T>(options: PollingOptions<T>): UseQueryReturnType<T, Error> {

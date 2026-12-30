@@ -29,6 +29,20 @@ it('stores a plain event', function (): void {
         ->and(MetricBucket::query()->count())->toBe(4);
 });
 
+it('stores a batch with a key once and a batch without one every time', function (): void {
+    $events = ['events' => [['type' => 'custom', 'name' => 'signup']]];
+
+    foreach ([1, 0] as $accepted) {
+        $this->machine->post('/api/v1/ingest/events', $events, headers: ['Idempotency-Key' => 'a'])->assertAccepted()->assertExactJson(['accepted' => $accepted]);
+    }
+
+    $this->machine->post('/api/v1/ingest/events', $events, headers: ['Idempotency-Key' => 'b'])->assertExactJson(['accepted' => 1]);
+    ($this->send)($events['events'])->assertExactJson(['accepted' => 1]);
+    ($this->send)($events['events'])->assertExactJson(['accepted' => 1]);
+
+    expect(Event::query()->count())->toBe(4);
+});
+
 it('stores an exception with its trace', function (): void {
     ($this->send)([[
         'type' => 'exception', 'name' => 'ignored?', 'status' => 'unhandled',

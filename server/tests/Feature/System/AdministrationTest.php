@@ -99,7 +99,7 @@ it('reports on the server', function (): void {
     $answer = $this->actingAs(administrator())->getJson('/api/v1/system/status')->assertOk();
     $checks = collect($answer->json('data.startedChecks'))->keyBy('key');
 
-    expect($checks->keys()->all())->toBe(['database', 'queue', 'failedJobs', 'scheduler', 'live', 'mail', 'directory', 'storage'])
+    expect($checks->keys()->all())->toBe(['database', 'queue', 'failedJobs', 'scheduler', 'live', 'mail', 'directory', 'storage', 'updates'])
         ->and($checks['database']['status'])->toBe('ok')->and($checks['scheduler']['status'])->toBe('ok')
         ->and($checks['mail']['status'])->toBe('unknown')->and($checks['directory']['status'])->toBe('unknown')
         ->and(array_column($answer->json('data.facts'), 'key'))->toBe(['phpVersion', 'databaseVersion', 'databaseBytes', 'events', 'users', 'workspaces', 'url']);

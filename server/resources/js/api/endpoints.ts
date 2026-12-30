@@ -41,6 +41,7 @@ import type {
     SystemTest,
     SystemValue,
     SystemWorkspace,
+    Updates,
     WorkspaceHealth,
     WorkspaceSettings,
 } from './types';
@@ -117,6 +118,10 @@ export const systemApi = {
     createWorkspace: (body: { name: string; locale: Locale; timezone: string }) =>
         requestData<SystemWorkspace>('POST', `${SYSTEM}/workspaces`, body),
     joinWorkspace: (id: number) => request<unknown>('POST', `${SYSTEM}/workspaces/${id}/join`),
+    updates: (signal?: AbortSignal) => requestData<Updates>('GET', `${SYSTEM}/updates`, undefined, signal),
+    checkUpdates: () => requestData<Updates>('POST', `${SYSTEM}/updates/check`),
+    installUpdate: (version: string) => requestData<Updates>('POST', `${SYSTEM}/updates/install`, { version }),
+    cancelUpdate: () => requestData<Updates>('DELETE', `${SYSTEM}/updates/run`),
     audit: (cursor: string | null, signal?: AbortSignal) =>
         request<Page<AuditEntry>>('GET', withQuery(`${SYSTEM}/audit`, { cursor }), undefined, signal),
 };

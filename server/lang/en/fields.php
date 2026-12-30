@@ -112,9 +112,18 @@ return [
             'maximumMegabytes' => 'Largest delivery',
             'requestsPerMinute' => 'Deliveries of one environment',
         ],
+        'updates' => [
+            'isAutomatic' => 'Install updates automatically',
+            'startsAt' => 'Not before',
+            'windowHours' => 'For how long',
+            'days' => 'Days',
+            'keepsBackups' => 'Backups to keep',
+        ],
     ],
 
     'recipient' => 'Recipient',
+
+    'version' => 'Version',
 
     'secret_again' => 'Enter this again, because the address changed: :field',
 

@@ -170,7 +170,12 @@ export function createAppRouter() {
                                 name: 'system-audit',
                                 component: () => import('./pages/system/AuditPage.vue'),
                             },
-                            ...SYSTEM_SECTIONS.map((section) => ({
+                            {
+                                path: 'updates',
+                                name: 'system-updates',
+                                component: () => import('./pages/system/UpdatesPage.vue'),
+                            },
+                            ...SYSTEM_SECTIONS.filter((section) => section !== 'updates').map((section) => ({
                                 path: section,
                                 name: `system-${section}`,
                                 component: () => import('./pages/system/SectionPage.vue'),

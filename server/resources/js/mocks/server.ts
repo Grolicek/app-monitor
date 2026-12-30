@@ -227,7 +227,7 @@ function writeWorkspace(scenario: MockScenario, path: string, method: string): R
     return method === 'DELETE' || path.endsWith('/test') ? done() : json({ data: {} });
 }
 
-function answerSystem(path: string, method: string): Response {
+function answerSystem(scenario: MockScenario, path: string, method: string): Response {
     const section = /^\/settings\/(\w+)$/.exec(path)?.[1];
 
     if (section !== undefined) {
@@ -240,6 +240,14 @@ function answerSystem(path: string, method: string): Response {
             message: 'The connection works.',
             details: [{ label: 'Server', value: 'dc1.example.com' }],
         });
+    }
+
+    if (path === '/updates/install') {
+        system.startUpdate();
+    }
+
+    if (path.startsWith('/updates')) {
+        return record(system.updatesFor(scenario));
     }
 
     switch (path) {
@@ -267,7 +275,7 @@ export function answer(scenario: MockScenario, url: URL, init: RequestInit): Res
     }
 
     if (url.pathname.startsWith('/api/v1/system')) {
-        return answerSystem(url.pathname.replace('/api/v1/system', ''), method);
+        return answerSystem(scenario, url.pathname.replace('/api/v1/system', ''), method);
     }
 
     if (url.pathname === '/api/v1/account/sessions' && method === 'GET') {

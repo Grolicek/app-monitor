@@ -1,6 +1,15 @@
 import type { Role, SystemValue } from '@/api/types';
 
-export const SYSTEM_SECTIONS = ['general', 'security', 'directory', 'sso', 'mail', 'alerting', 'data'] as const;
+export const SYSTEM_SECTIONS = [
+    'general',
+    'security',
+    'directory',
+    'sso',
+    'mail',
+    'alerting',
+    'data',
+    'updates',
+] as const;
 export type SystemSectionKey = (typeof SYSTEM_SECTIONS)[number];
 
 export interface GroupRole {
@@ -8,7 +17,7 @@ export interface GroupRole {
     role: Role;
 }
 
-export type SystemDraft = Record<string, string | boolean | GroupRole[]>;
+export type SystemDraft = Record<string, string | boolean | GroupRole[] | number[]>;
 
 export interface SystemField {
     name: string;
@@ -24,11 +33,13 @@ export interface SystemField {
         | 'list'
         | 'lines'
         | 'zone'
+        | 'time'
+        | 'days'
         | 'roles'
         | 'workspace';
     options?: string[];
     width?: 'code' | 'short' | 'medium' | 'long';
-    unit?: 'minutes' | 'hours' | 'days' | 'megabytes' | 'perMinute';
+    unit?: 'backups' | 'minutes' | 'hours' | 'days' | 'megabytes' | 'perMinute';
     isOptional?: boolean;
     when?: (draft: SystemDraft) => boolean;
 }
@@ -45,6 +56,7 @@ export interface SystemSectionForm {
     test?: { input: 'to' | 'username' | null; when: (draft: SystemDraft) => boolean };
 }
 
+const isAutomatic = (draft: SystemDraft): boolean => draft.isAutomatic === true;
 const isOn = (draft: SystemDraft): boolean => draft.isEnabled === true;
 const uses = (driver: string) => (draft: SystemDraft) => draft.driver === driver;
 const signsBy = (way: string) => (draft: SystemDraft) => draft.authentication === way;
@@ -251,6 +263,20 @@ export const SYSTEM_FORMS: Record<SystemSectionKey, SystemSectionForm> = {
             },
         ],
     },
+    updates: {
+        groups: [
+            {
+                key: 'automatic',
+                fields: [
+                    { name: 'isAutomatic', type: 'boolean' },
+                    { name: 'startsAt', type: 'time', width: 'code', when: isAutomatic },
+                    { ...count('windowHours', 'hours'), when: isAutomatic },
+                    { name: 'days', type: 'days', when: isAutomatic },
+                ],
+            },
+            { key: 'safety', fields: [count('keepsBackups', 'backups')] },
+        ],
+    },
 };
 
 export function fieldsOf(section: SystemSectionKey): SystemField[] {
@@ -270,6 +296,8 @@ function draftValue(field: SystemField, value: SystemValue | undefined): SystemD
             return value === true;
         case 'roles':
             return Array.isArray(value) ? (value as GroupRole[]).map((entry) => ({ ...entry })) : [];
+        case 'days':
+            return Array.isArray(value) ? value.map(Number) : [];
         case 'list':
             return Array.isArray(value) ? value.join('\n') : '';
         case 'secret':
@@ -288,8 +316,12 @@ function savedValue(field: SystemField, draft: SystemDraft[string] | undefined):
         return draft;
     }
 
+    if (field.type === 'days') {
+        return [...((draft ?? []) as number[])].sort();
+    }
+
     if (Array.isArray(draft)) {
-        return draft
+        return (draft as GroupRole[])
             .filter(({ group }) => group.trim() !== '')
             .map(({ group, role }) => ({ group: group.trim(), role }));
     }
@@ -325,6 +357,7 @@ export function missingFields(
                 field.isOptional !== true &&
                 field.type !== 'boolean' &&
                 field.type !== 'roles' &&
+                field.type !== 'days' &&
                 field.options?.includes('') !== true &&
                 storedSecrets[field.name] !== true &&
                 isShown(section, field.name, draft),

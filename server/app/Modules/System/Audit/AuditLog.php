@@ -26,11 +26,12 @@ final class AuditLog
     private const int LONGEST_VALUE = 500;
 
     /**
+     * @param  bool  $isByServer  Nobody asked for it, even when a person happens to be signed in.
      * @param  array<string, array{0: mixed, 1: mixed}>  $changes  The value before and after of each field. A secret is recorded as changed only.
      */
-    public static function record(string $action, ?Model $subject = null, array $changes = [], ?Workspace $workspace = null): void
+    public static function record(string $action, ?Model $subject = null, array $changes = [], ?Workspace $workspace = null, bool $isByServer = false): void
     {
-        $actor = Auth::user();
+        $actor = $isByServer ? null : Auth::user();
         $isPerson = $actor instanceof User;
 
         AuditEntry::query()->create([
@@ -43,7 +44,7 @@ final class AuditLog
             'subject_name' => $subject === null ? null : self::nameOf($subject),
             'person_id' => self::personOf($subject),
             'changes' => self::readable($changes),
-            'ip' => app()->runningInConsole() && ! app()->runningUnitTests() ? null : request()->ip(),
+            'ip' => $isByServer || app()->runningInConsole() && ! app()->runningUnitTests() ? null : request()->ip(),
         ]);
     }
 

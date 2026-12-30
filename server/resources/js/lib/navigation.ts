@@ -1,4 +1,5 @@
 import {
+    CircleArrowUp,
     Bell,
     BellRing,
     BookUser,
@@ -69,6 +70,7 @@ export const SECTIONS: Record<SectionArea, SectionGroup[]> = {
             key: 'server',
             entries: [
                 { name: 'system-status', icon: HeartPulse },
+                { name: 'system-updates', icon: CircleArrowUp },
                 { name: 'system-general', icon: SlidersHorizontal },
                 { name: 'system-workspaces', icon: LayoutGrid },
             ],

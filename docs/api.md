@@ -267,7 +267,7 @@ A deleted project or environment disappears at once and its token stops working.
 
 The demo workspace is never evaluated and sends nothing. A test message, a new issue and a proposed fix answer 422 there.
 
-`ModuleForm` is `{key, fields: [{name, type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'select' | 'project_list' | 'environment_list', required, options?, default?, isAddress?, sentTo?}]}`. A section of the system also uses the types `text_list` and `group_role_list`, and `sentTo` names the addresses that receive a secret. The interface translates labels from the module key and field name.
+`ModuleForm` is `{key, fields: [{name, type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'select' | 'project_list' | 'environment_list', required, options?, default?, isAddress?, sentTo?}]}`. A section of the system also uses the types `text_list`, `group_role_list`, `time` and `day_list`, and `sentTo` names the addresses that receive a secret. The interface translates labels from the module key and field name.
 
 ## System
 
@@ -281,6 +281,10 @@ These paths start with `/api/v1/system` and are open to administrators only. Eve
 | `DELETE /settings/{section}` | | `SystemSection` with the values of the server |
 | `POST /settings/{section}/test` | `{values, input}` | `{isOk, message, details: [{label, value}]}` for `mail`, `directory` and `sso`, 404 for the others |
 | `GET /status` | | `{version, startedChecks: [{key, status, value, at}], facts: [{key, value}]}` |
+| `GET /updates` | | `Updates` |
+| `POST /updates/check` | | `Updates` with `isChecking` true until the updater reports, 422 without an updater |
+| `POST /updates/install` | `{version}` | `Updates` with a waiting run, 422 without an updater, for a version that is not on offer and while a run is open |
+| `DELETE /updates/run` | | `Updates`, 422 when no run is waiting |
 | `GET /workspaces` | | list of `SystemWorkspace` |
 | `POST /workspaces` | `name, locale, timezone` | 201 with `SystemWorkspace`, the caller becomes the owner |
 | `POST /workspaces/{id}/join` | | `SystemWorkspace`, the caller becomes an owner |
@@ -297,6 +301,25 @@ interface SystemSection {
   fields: ModuleForm['fields']
   updatedAt: string | null
   updatedBy: { id: number; name: string } | null
+}
+
+interface Updates {
+  version: string; isReleased: boolean       // a build without a version is replaced by hand only
+  updater: { isConnected: boolean; seenAt: string | null; engine: 'quadlet' | 'compose' | null; version: string | null }
+  available: { version: string; notes: string; publishedAt: string | null } | null   // null unless it is newer
+  checkedAt: string | null; checkError: string | null; isChecking: boolean
+  nextWindowAt: string | null                // the next start, null while automatic updates are off
+  run: UpdateRun | null                      // the open one
+  runs: UpdateRun[]                          // the last 20, the open one included
+}
+
+interface UpdateRun {
+  id: number; from: string; to: string
+  status: 'waiting' | 'running' | 'succeeded' | 'returned' | 'failed'
+  step: 'download' | 'backup' | 'prepare' | 'switch' | 'verify' | null
+  trigger: 'person' | 'automatic'; requestedBy: { id: number | null; name: string } | null
+  message: string | null; backup: { name: string; bytes: number } | null
+  startedAt: string | null; finishedAt: string | null      // startedAt is null while the run waits
 }
 
 interface SystemWorkspace { id: number; slug: string; name: string; users: number; projects: number; role: 'owner' | 'member' | 'viewer' | null; createdAt: string }
@@ -319,13 +342,33 @@ interface AuditEntry {
 | `security` | `allowsPasswordSignIn, requiresTwoFactor` with `nobody`, `owners` or `everyone`, `sessionMinutes, allowsPrivateNetworks` |
 | `data` | `eventDays, metricDays, queueSampleDays, maximumMegabytes, requestsPerMinute` |
 | `alerting` | `escalateAfterMinutes, reminderHours, quietMinutesAfterRelease, resolveAfterDays, watchdogUrl, healthToken` |
+| `updates` | `isAutomatic, startsAt` as `HH:MM`, `windowHours, days` with numbers from 1 for Monday to 7 for Sunday where an empty list means every day, `keepsBackups` |
 
 - The secrets are `password`, `clientSecret`, `certificate`, `certificateKey`, `certificatePassphrase`, `bindPassword` and `healthToken`. A secret sent as `null` keeps the present one. It answers 422 when the address that receives it changes, and then it has to be entered again. DELETE is the way to remove one.
 - A missing field returns to the value of the server.
 - The test uses the values of the body without saving them, and it always answers 200 with a sentence. Values that are not valid appear in `details`. `input` is `{to}` for `mail` and `{username}` for `directory`, where the user name is optional.
 - `certificate` is PEM text. It is secret because such a text may hold the key as well.
-- The keys of the status are `database`, `queue`, `failedJobs`, `scheduler`, `live`, `mail`, `directory` and `storage`, and `unknown` stands for a part that is turned off. The facts are `phpVersion`, `databaseVersion`, `databaseBytes`, `events`, `users`, `workspaces` and `url`. A large number of events is an estimate.
-- Actions recorded here are `settings.updated`, `settings.reset`, `workspace.created`, `workspace.joined`, `workspace.updated` and `account.changed`.
+- The keys of the status are `database`, `queue`, `failedJobs`, `scheduler`, `live`, `mail`, `directory`, `storage` and `updates`, and `unknown` stands for a part that is turned off. The facts are `phpVersion`, `databaseVersion`, `databaseBytes`, `events`, `users`, `workspaces` and `url`. A large number of events is an estimate.
+- Actions recorded here are `settings.updated`, `settings.reset`, `workspace.created`, `workspace.joined`, `workspace.updated`, `account.changed`, `update.requested`, `update.cancelled`, `update.finished`, `update.returned` and `update.failed`. An entry of the updater has no actor.
+
+### Updates
+
+The server holds no power over its containers. An updater on the host asks for its orders every minute through these commands in the web container. They end with 0 on success, 2 for input that is not valid, and 1 for a failure of the server. Reasons go to the error output.
+
+| Command | Standard input | Standard output |
+|---|---|---|
+| `monitor:update:poll --engine= --updater-version=` | | `{action: 'none' or 'check' or 'install', runId, version, keepsBackups}` |
+| `monitor:update:available` | `{version, digest?, notes?, publishedAt?}` or `{error}` | |
+| `monitor:update:report {run}` | `{status, step?, message?, backup?: {name, bytes}}` | |
+
+- The engine is `quadlet` or `compose`. The updater counts as connected for 5 minutes after it asked.
+- A check is ordered when a person asks for it and when the last one is older than 6 hours.
+- A run counts as running from the moment it is ordered. An order without any report is repeated after 2 minutes.
+- An automatic update starts only inside the window, which belongs to the day it starts on. Each version is tried automatically once. A person can repeat it.
+- `status` is `running`, `succeeded`, `returned` or `failed`. `running` needs a `step`. A report about a finished run changes nothing.
+- An open run without a report for 30 minutes fails. A late final report still corrects its result.
+- Versions follow semantic versioning without a leading letter. A pre release is never offered. The digest has the form `sha256:` with 64 hexadecimal digits.
+- Notes keep a small part of Markdown. HTML, pictures and links to anything but web pages are removed. Long texts are cut. Input above 256 KB is refused.
 
 ## Machines
 
@@ -345,7 +388,7 @@ These paths use `Authorization: Bearer` with an environment token.
 
 A body may be sent with `Content-Encoding: gzip`. Accepted data answers 202. Limits answer 413 or 429 with `Retry-After`.
 
-An error body is `{message, stop, refresh_in?}`. With `stop` the sender discards its data and signs in again after `refresh_in` seconds. A 413 has no `Retry-After`, because the same body never fits. The same batch sent twice to `/api/ingest/nightwatch` within ten minutes is stored once.
+An error body is `{message, stop, refresh_in?}`. With `stop` the sender discards its data and signs in again after `refresh_in` seconds. A 413 has no `Retry-After`, because the same body never fits. The same batch sent twice to `/api/ingest/nightwatch` within ten minutes is stored once. `/api/v1/ingest/events` does the same for a repeated `Idempotency-Key` header, whose value the sender chooses for each batch.
 
 The `payload` of a stored exception holds `exceptionClass`, `message`, `file`, `line` and `trace` in the shape of `ProblemDetail.context`. A job attempt, a request and a task hold the text of their exception in `message`.
 

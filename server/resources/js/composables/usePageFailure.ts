@@ -1,10 +1,22 @@
-import { computed, inject, onScopeDispose, provide, shallowReactive, watchEffect, type InjectionKey } from 'vue';
+import {
+    computed,
+    inject,
+    onScopeDispose,
+    provide,
+    shallowReactive,
+    shallowRef,
+    watchEffect,
+    type InjectionKey,
+} from 'vue';
 import type { Failure } from './useFailure';
 
 type Failures = Map<symbol, Failure>;
 
 const KEY: InjectionKey<Failures> = Symbol('page failures');
 const failedPages = shallowReactive(new Set<symbol>());
+
+/** The server restarts for a new version, which its page explains. */
+export const isUpdating = shallowRef(false);
 
 /** The whole page already explains the failure, so the banner above it has nothing to add. */
 export const isPageFailing = computed(() => failedPages.size > 0);

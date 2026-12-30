@@ -14,12 +14,14 @@ use App\Modules\Mail\MailServiceProvider;
 use App\Modules\Problems\ProblemsServiceProvider;
 use App\Modules\SelfCheck\SelfCheckServiceProvider;
 use App\Modules\System\SystemServiceProvider;
+use App\Modules\Updates\UpdatesServiceProvider;
 use App\Providers\AppServiceProvider;
 
 return [
     CoreServiceProvider::class,
     AppServiceProvider::class,
     SystemServiceProvider::class,
+    UpdatesServiceProvider::class,
     AccountServiceProvider::class,
     SelfCheckServiceProvider::class,
     MailServiceProvider::class,
