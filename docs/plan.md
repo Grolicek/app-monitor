@@ -6,7 +6,9 @@ A self hosted product that monitors many Laravel applications and other services
 
 The server is its own application. Detailed Laravel data comes from the official `laravel/nightwatch` package and agent, which are MIT licensed and can send to another address through `NIGHTWATCH_BASE_URL`. That setting is not documented by Laravel, so step 0 proves it first. When the proof fails, the Laravel extension collects through the events of the framework.
 
-A small probe runs beside the monitored services. It reads health reports in the `application/health+json` format, including those that answer only on their own host. All data leaves the monitored network as outgoing HTTPS, and the server never reaches in.
+One small agent, written in Rust and shipped as a single file, runs beside the monitored services. It takes the records of the Laravel applications on a local socket, compresses them and sends them in batches. The same agent is the probe that reads health reports in the `application/health+json` format, including those that answer only on their own host. The official PHP agent works as well.
+
+All data leaves the monitored network as outgoing HTTPS, and the server never reaches in.
 
 ## Problems
 
@@ -32,6 +34,15 @@ The core knows these eight interfaces. Every integration is a class behind one o
 | Exporter | Offers a summary to another monitoring system | Zabbix | Prometheus, OpenTelemetry |
 | FixRunner | Proposes a code change | None | GitLab CI, GitHub Actions |
 | EventStore | Saves and queries raw events | PostgreSQL | ClickHouse |
+
+## Cost
+
+| Part | Limit |
+|---|---|
+| Laravel request | under 1 ms added, and no wait on the network |
+| Agent | under 15 MB of memory for a busy host |
+| Intake | one bulk insert per batch |
+| Charts and lists | read prepared buckets, never raw events |
 
 ## Laravel extension
 
