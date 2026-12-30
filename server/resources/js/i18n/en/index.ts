@@ -240,14 +240,6 @@ export default {
         action: 'Save password',
         done: 'Password changed. Sign in with it.',
     },
-    setup: {
-        title: 'Set up your monitor',
-        text: 'This creates the first workspace and its owner. You add applications and colleagues afterwards.',
-        workspace: 'Workspace name',
-        workspaceHint: 'Usually your team or company.',
-        missingWorkspace: 'Enter a workspace name',
-        action: 'Create workspace',
-    },
     invitation: {
         page: 'Invitation',
         title: 'Join {name}',
@@ -700,13 +692,30 @@ export default {
         deleted: 'Project deleted',
     },
     connect: {
-        title: 'Connect {name}',
         once: 'Copy the token now. It is shown only this once.',
+        title: 'Connect {name}',
         token: 'Token',
-        variables: 'Values for the environment file',
-        laravel: 'Add both values to the .env file of the application and install the Laravel extension.',
-        other: 'Give both values to the agent that runs beside the application.',
-        next: 'The first data appears on the overview within a minute after a restart.',
+        snippet: {
+            variables: 'Values for the environment file',
+            laravel: 'Commands for the application',
+            agent: 'Agent on the same host',
+            node: 'Commands for the service',
+            nodeCode: 'First lines of the service',
+            proof: 'Send a first record from a terminal',
+        },
+        variablesFor: {
+            laravel: 'Add both to the .env file of the application.',
+            node: 'Set both where the service starts.',
+            other: 'The agent beside the application needs both.',
+        },
+        text: {
+            variables: 'The application or the agent beside it needs both.',
+            laravel: 'Run them in the folder of the application. Restart its workers afterwards.',
+            agent: 'It takes the records from the application and sends them here. Podman works in the same way.',
+            node: 'Run them in the folder of the service. It needs no agent.',
+            nodeCode: 'Records leave every few seconds after that.',
+            proof: 'Proves that the address and the token work. The record stays among the events.',
+        },
     },
     issue: {
         title: 'Issues',
@@ -893,6 +902,9 @@ export default {
         administratorText: 'Rights over the whole server, on top of the role here.',
         administratorLabel: 'May configure the whole server',
         administratorHint: 'Sign in, mail, storage of data and every workspace.',
+        lastAdministrator: 'This account always keeps the way in',
+        lastAdministratorText:
+            'It is the last administrator with a password of this server, so it cannot be blocked, removed or moved. Make a different local account an administrator to change that.',
         tabs: 'Parts of the user',
         tab: {
             profile: 'Profile',

@@ -7,7 +7,7 @@ zabbix_export:
     - uuid: 'a843f90443874d709a9341b605d861b5'
       template: 'Monitored applications by push'
       name: 'Monitored applications by push'
-      description: 'Reads the summary of the application monitor. The guide is in docs/zabbix.md of its repository.'
+      description: 'Reads the summary of the application monitor. The monitor sends it to the host with the name chosen in the export.'
       groups:
         - name: 'Templates/Applications'
       items:

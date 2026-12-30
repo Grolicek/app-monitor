@@ -12,22 +12,25 @@ import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
 import { missing } from '@/lib/rules';
 
-const props = defineProps<{ project: string; environment?: EnvironmentDetail }>();
+const props = defineProps<{ project: string; environment?: EnvironmentDetail; suggestedName?: string }>();
 const emit = defineEmits<{ created: [environment: WithToken<EnvironmentDetail>] }>();
 const { t } = useText();
 const { api } = useWorkspace();
 const { succeed } = useNotice();
 const { refresh } = useRefresh();
 const form = useForm({
-    values: { name: props.environment?.environmentName ?? '', isProduction: props.environment?.isProduction ?? true },
+    values: {
+        name: props.environment?.environmentName ?? props.suggestedName ?? '',
+        isProduction: props.environment?.isProduction ?? true,
+    },
     rules: { name: (values) => missing(values.name, t('environment.missingName')) },
     save: async (values) => {
         const body = { ...values, name: values.name.trim() };
 
         if (props.environment === undefined) {
             const created = await api.value.createEnvironment(props.project, body);
-            await refresh('projects', 'project');
             emit('created', created);
+            await refresh('projects', 'project');
         } else {
             await api.value.updateEnvironment(props.environment.environmentId, body);
             await refresh('projects', 'project', 'environment');

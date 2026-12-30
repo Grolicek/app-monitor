@@ -16,6 +16,8 @@ use Tests\Feature\Api\Office;
 require_once __DIR__.'/helpers.php';
 
 it('makes the person of the setup an administrator', function (): void {
+    config(['monitor.setup.code' => str_repeat('setup-code-', 4)]);
+    $this->postJson('/api/v1/setup/code', ['code' => str_repeat('setup-code-', 4)])->assertNoContent();
     $this->postJson('/api/v1/setup', ['workspaceName' => 'Office', 'name' => 'Ann', 'email' => 'ann@example.com', 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1'])->assertNoContent();
 
     expect(User::query()->sole()->is_administrator)->toBeTrue();

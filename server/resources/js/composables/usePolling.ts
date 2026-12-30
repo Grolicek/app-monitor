@@ -9,7 +9,7 @@ export const POLL = { fast: 15_000, normal: 30_000, slow: 60_000, never: false }
 interface PollingOptions<T> {
     key: MaybeRefOrGetter<readonly unknown[]>;
     load: (api: WorkspaceApi, signal: AbortSignal) => Promise<T>;
-    every?: number | false;
+    every?: number | false | Ref<number>;
     enabled?: MaybeRefOrGetter<boolean>;
     keepPrevious?: boolean;
 }

@@ -9,6 +9,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import CopyValue from '@/components/ui/CopyValue.vue';
 import FormSection from '@/components/ui/FormSection.vue';
 import FormShell from '@/components/ui/FormShell.vue';
+import ResultNote from '@/components/ui/ResultNote.vue';
 import TextField from '@/components/ui/TextField.vue';
 import { fieldId, useForm } from '@/composables/useForm';
 import { useMemberActions } from '@/composables/useMemberActions';
@@ -77,6 +78,9 @@ async function endSession(id: string | null): Promise<void> {
 
 <template>
     <div class="space-y-6">
+        <ResultNote v-if="member.isLastLocalAdministrator" status="ok" :text="t('member.lastAdministrator')">
+            <p class="max-w-prose text-ink-2">{{ t('member.lastAdministratorText') }}</p>
+        </ResultNote>
         <FormShell
             v-if="member.can.changeSource || member.can.setAdministrator"
             :form="form"

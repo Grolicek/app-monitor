@@ -13,6 +13,7 @@ use App\Modules\Live\LiveServiceProvider;
 use App\Modules\Mail\MailServiceProvider;
 use App\Modules\Problems\ProblemsServiceProvider;
 use App\Modules\SelfCheck\SelfCheckServiceProvider;
+use App\Modules\Setup\SetupServiceProvider;
 use App\Modules\System\SystemServiceProvider;
 use App\Modules\Updates\UpdatesServiceProvider;
 use App\Providers\AppServiceProvider;
@@ -23,6 +24,7 @@ return [
     SystemServiceProvider::class,
     UpdatesServiceProvider::class,
     AccountServiceProvider::class,
+    SetupServiceProvider::class,
     SelfCheckServiceProvider::class,
     MailServiceProvider::class,
     IngestServiceProvider::class,

@@ -2,7 +2,15 @@
 import FormField from './FormField.vue';
 
 withDefaults(
-    defineProps<{ id: string; label: string; hint?: string; error?: string; optional?: boolean; rows?: number }>(),
+    defineProps<{
+        id: string;
+        label: string;
+        hint?: string;
+        origin?: string;
+        error?: string;
+        optional?: boolean;
+        rows?: number;
+    }>(),
     { rows: 4 },
 );
 const value = defineModel<string>({ required: true });
@@ -14,6 +22,7 @@ const value = defineModel<string>({ required: true });
         v-slot="{ describedBy, invalid }"
         :label="label"
         :hint="hint"
+        :origin="origin"
         :error="error"
         :optional="optional"
     >

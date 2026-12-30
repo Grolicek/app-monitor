@@ -14,6 +14,11 @@ const SETUP = [
     'password_confirmation' => 'a-long-password',
 ];
 
+beforeEach(function () {
+    config(['monitor.setup.code' => str_repeat('setup-code-', 4)]);
+    $this->postJson('/api/v1/setup/code', ['code' => str_repeat('setup-code-', 4)])->assertNoContent();
+});
+
 it('creates the first owner once', function () {
     $this->getJson('/api/v1/session')->assertOk()->assertJson(['user' => null, 'workspaces' => [], 'setupRequired' => true]);
 

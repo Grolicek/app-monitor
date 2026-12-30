@@ -1,4 +1,5 @@
 import { request, requestData, withQuery, type Query } from './client';
+import { browserTimeZone } from '@/lib/zones';
 import type {
     AccountChange,
     AccountSession,
@@ -36,6 +37,10 @@ import type {
     ScheduledTask,
     Service,
     Session,
+    SetupCheck,
+    SetupGate,
+    SetupReport,
+    SetupSuggestions,
     SystemSection,
     SystemStatus,
     SystemTest,
@@ -76,6 +81,8 @@ export const account = {
     challenge: (body: { code: string } | { recovery_code: string }) =>
         request<undefined>('POST', '/two-factor-challenge', body),
     logout: () => request<undefined>('POST', '/logout'),
+    setupGate: (signal?: AbortSignal) => requestData<SetupGate>('GET', '/api/v1/setup', undefined, signal),
+    sendSetupCode: (code: string) => request<undefined>('POST', '/api/v1/setup/code', { code }),
     setup: (body: object) => request<unknown>('POST', '/api/v1/setup', body),
     forgotPassword: (email: string) => request<unknown>('POST', '/forgot-password', { email }),
     resetPassword: (body: object) => request<unknown>('POST', '/reset-password', body),
@@ -112,6 +119,23 @@ export const systemApi = {
     resetSection: (section: string) => requestData<SystemSection>('DELETE', `${SYSTEM}/settings/${section}`),
     testSection: (section: string, values: Record<string, SystemValue>, input: Record<string, string>) =>
         requestData<SystemTest>('POST', `${SYSTEM}/settings/${section}/test`, { values, input }),
+    setup: (signal?: AbortSignal) => requestData<SetupReport>('GET', `${SYSTEM}/setup`, undefined, signal),
+    changeSetupStep: (step: string, state: 'skipped' | 'open') =>
+        requestData<SetupReport>('PATCH', `${SYSTEM}/setup/${step}`, { state }),
+    checkSetupStep: (step: string, signal?: AbortSignal) =>
+        requestData<SetupCheck>('GET', `${SYSTEM}/setup/${step}/check`, undefined, signal),
+    finishSetup: () => requestData<SetupReport>('POST', `${SYSTEM}/setup/finish`),
+    suggestions: (step: string, signal?: AbortSignal) =>
+        requestData<SetupSuggestions>(
+            'GET',
+            withQuery(`${SYSTEM}/setup/suggestions`, {
+                step,
+                origin: window.location.origin,
+                timezone: browserTimeZone(),
+            }),
+            undefined,
+            signal,
+        ),
     status: (signal?: AbortSignal) => requestData<SystemStatus>('GET', `${SYSTEM}/status`, undefined, signal),
     workspaces: async (signal?: AbortSignal) =>
         (await request<Page<SystemWorkspace>>('GET', `${SYSTEM}/workspaces`, undefined, signal)).data,

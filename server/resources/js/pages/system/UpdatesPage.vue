@@ -6,6 +6,7 @@ import { systemApi } from '@/api/endpoints';
 import type { Status, UpdateRun } from '@/api/types';
 import ReleaseNotes from '@/components/system/ReleaseNotes.vue';
 import SystemSectionForm from '@/components/system/SystemSectionForm.vue';
+import UpdaterGuide from '@/components/system/UpdaterGuide.vue';
 import UpdateProgress from '@/components/system/UpdateProgress.vue';
 import ActionButton from '@/components/ui/ActionButton.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
@@ -24,6 +25,7 @@ import { useText } from '@/i18n';
 import { bytesText } from '@/lib/bytes';
 
 const BUSY_MS = 2000;
+const ARRIVAL_MS = 5000;
 const CHECK_WAIT_MS = 120_000;
 const RELOAD_AFTER_MS = 2500;
 const { t, format } = useText();
@@ -106,7 +108,8 @@ async function cancel(): Promise<void> {
 }
 
 watchEffect(() => {
-    every.value = openRun.value === null ? POLL.normal : BUSY_MS;
+    const isMissing = data.value?.updater.isConnected === false;
+    every.value = openRun.value !== null ? BUSY_MS : isMissing ? ARRIVAL_MS : POLL.normal;
     isUpdating.value = openRun.value !== null;
 });
 watch(
@@ -198,14 +201,7 @@ onScopeDispose(() => {
                             <ReleaseNotes :notes="state.available.notes" />
                         </FormSection>
                         <div v-if="!state.updater.isConnected" class="px-5 pb-5 md:px-6">
-                            <ResultNote
-                                status="unknown"
-                                :text="t(state.updater.seenAt ? 'updates.lost' : 'updates.missing')"
-                            >
-                                <p class="max-w-prose text-ink-2">
-                                    {{ t(state.updater.seenAt ? 'updates.lostText' : 'updates.missingText') }}
-                                </p>
-                            </ResultNote>
+                            <UpdaterGuide :updater="state.updater" />
                         </div>
                         <div v-else-if="state.checkError && !openRun" class="px-5 pb-5 md:px-6">
                             <ResultNote status="warning" :text="t('updates.checkFailed')"

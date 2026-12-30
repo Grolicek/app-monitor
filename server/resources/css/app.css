@@ -1048,6 +1048,99 @@
         }
     }
 
+    .field-origin {
+        display: flex;
+        max-width: 65ch;
+        align-items: center;
+        gap: 0.375rem;
+        margin-top: 0.125rem;
+        color: var(--accent-ink);
+        font-size: 0.875rem;
+    }
+
+    .field-origin > svg {
+        flex: none;
+    }
+
+    .on-sunken {
+        --color-sunken: var(--sheet);
+    }
+
+    .waiting-line {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+    }
+
+    .waiting-mark {
+        width: 1.125rem;
+        height: 1.125rem;
+        flex: none;
+        border: 2px solid var(--line-strong);
+        border-top-color: var(--accent);
+        border-radius: 999px;
+        animation: turn 900ms linear infinite;
+    }
+
+    .setup-shell {
+        padding-bottom: 0;
+    }
+
+    .setup-shell > .shell-side > .btn {
+        align-self: flex-start;
+    }
+
+    .setup-shell .form-page > .form-actions {
+        bottom: 0;
+    }
+
+    .setup-shell .page:not(header .page) {
+        max-width: 68rem;
+    }
+
+    .setup-rail > li {
+        position: relative;
+    }
+
+    .setup-rail > li + li::before {
+        position: absolute;
+        top: -0.5625rem;
+        left: 1.3125rem;
+        width: 1px;
+        height: 1.125rem;
+        background: var(--line-strong);
+        content: '';
+    }
+
+    .setup-rail .side-link {
+        min-height: 2.75rem;
+    }
+
+    .setup-mark {
+        z-index: 1;
+        display: grid;
+        width: 1.375rem;
+        height: 1.375rem;
+        flex: none;
+        place-items: center;
+        border: 1px solid var(--line-strong);
+        border-radius: 999px;
+        background: var(--sheet);
+        color: var(--ink-2);
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .setup-rail > [data-state='done'] .setup-mark {
+        border-color: var(--ok);
+        background: var(--ok);
+        color: var(--sheet);
+    }
+
+    .setup-rail [aria-current] .setup-mark {
+        border-color: var(--accent);
+    }
+
     .form-page {
         display: flow-root;
         overflow: clip;

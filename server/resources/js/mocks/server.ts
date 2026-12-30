@@ -1,6 +1,8 @@
-import type { HealthFinding, ProblemState, ProblemSummary } from '@/api/types';
+import type { HealthFinding, ProblemState, ProblemSummary, SystemSection } from '@/api/types';
 import { preferredLocale } from '@/i18n';
 import * as fixtures from './fixtures';
+import { freshApplication } from './freshApplication';
+import { freshServer } from './setup';
 import * as system from './system';
 
 export type MockScenario =
@@ -14,7 +16,8 @@ export type MockScenario =
     | 'handled'
     | 'empty'
     | 'guest'
-    | 'setup';
+    | 'setup'
+    | 'fresh';
 
 function json(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -26,10 +29,14 @@ const record = (value: unknown): Response =>
 const list = (data: unknown[], meta: object = {}): Response => json({ data, meta: { nextCursor: null, ...meta } });
 const TOKEN = 'mon_7f3QyVtK2nWcR8xLbE5sJ9hDpAzUgT4mXqN6';
 
+function isFresh(scenario: MockScenario): boolean {
+    return scenario === 'setup' || scenario === 'fresh';
+}
+
 function sessionFor(scenario: MockScenario): Response {
     const locale = preferredLocale();
     const { user } = fixtures.session;
-    const isGuest = scenario === 'guest' || scenario === 'setup';
+    const isGuest = scenario === 'guest' || (scenario === 'setup' && !freshServer.hasPerson);
 
     return json({
         ...fixtures.session,
@@ -42,8 +49,13 @@ function sessionFor(scenario: MockScenario): Response {
                       pendingEmail: scenario === 'pending' ? 'jana@example.com' : null,
                   },
         mailEnabled: scenario !== 'nomail',
-        workspaces: isGuest ? [] : fixtures.session.workspaces,
-        setupRequired: scenario === 'setup',
+        workspaces: isGuest
+            ? []
+            : isFresh(scenario)
+              ? fixtures.session.workspaces.slice(0, 1)
+              : fixtures.session.workspaces,
+        setupRequired: scenario === 'setup' && !freshServer.hasPerson,
+        isSetupOpen: isFresh(scenario),
     });
 }
 
@@ -124,7 +136,9 @@ function readWorkspace(scenario: MockScenario, path: string, url: URL): Response
         case '/problems/#/events':
             return list(id === 101 ? [fixtures.events[0]] : []);
         case '/projects':
-            return list(scenario === 'empty' ? [] : fixtures.projects);
+            return list(
+                isFresh(scenario) ? freshApplication.projects() : scenario === 'empty' ? [] : fixtures.projects,
+            );
         case '/projects/@':
             return record(fixtures.projects.find((project) => path.endsWith(project.slug)));
         case '/projects/@/issue-connection':
@@ -175,7 +189,11 @@ function readWorkspace(scenario: MockScenario, path: string, url: URL): Response
     }
 }
 
-function writeWorkspace(scenario: MockScenario, path: string, method: string): Response {
+function writeWorkspace(scenario: MockScenario, path: string, method: string, body: unknown): Response {
+    if (isFresh(scenario) && method === 'POST' && freshApplication.owns(path)) {
+        return record(freshApplication.write(path, body, TOKEN));
+    }
+
     const action = /^\/problems\/(\d+)\/(\w+)$/.exec(path);
 
     if (action !== null) {
@@ -227,8 +245,38 @@ function writeWorkspace(scenario: MockScenario, path: string, method: string): R
     return method === 'DELETE' || path.endsWith('/test') ? done() : json({ data: {} });
 }
 
-function answerSystem(scenario: MockScenario, path: string, method: string): Response {
+function answerSetup(path: string, method: string, body: { state?: 'skipped' | 'open' }): Response {
+    const [step = '', action] = path.split('/');
+
+    if (step === 'suggestions') {
+        return record(freshServer.suggestions());
+    }
+
+    if (action === 'check') {
+        return record(freshServer.check(step));
+    }
+
+    if (method === 'PATCH' && body.state !== undefined) {
+        freshServer.change(step, body.state);
+    }
+
+    return record(freshServer.report());
+}
+
+function answerSystem(scenario: MockScenario, path: string, method: string, body: object): Response {
+    if (path.startsWith('/setup')) {
+        return answerSetup(path.replace(/^\/setup\/?/, ''), method, body);
+    }
+
     const section = /^\/settings\/(\w+)$/.exec(path)?.[1];
+
+    if (section !== undefined && isFresh(scenario)) {
+        if (method === 'PUT') {
+            freshServer.save(section, body as SystemSection['values']);
+        }
+
+        return record(freshServer.section(section));
+    }
 
     if (section !== undefined) {
         return record(system.systemSection(section));
@@ -247,7 +295,9 @@ function answerSystem(scenario: MockScenario, path: string, method: string): Res
     }
 
     if (path.startsWith('/updates')) {
-        return record(system.updatesFor(scenario));
+        const updates = system.updatesFor(scenario);
+
+        return record(isFresh(scenario) ? freshServer.updates(updates) : updates);
     }
 
     switch (path) {
@@ -264,6 +314,7 @@ function answerSystem(scenario: MockScenario, path: string, method: string): Res
 
 export function answer(scenario: MockScenario, url: URL, init: RequestInit): Response {
     const method = init.method ?? 'GET';
+    const body = JSON.parse(typeof init.body === 'string' ? init.body : '{}') as Record<string, unknown>;
     const inside = /^\/api\/v1\/workspaces\/[^/]+(\/.*)$/.exec(url.pathname)?.[1];
 
     if (scenario === 'failing' && inside !== undefined && method === 'GET' && inside !== '/overview') {
@@ -271,11 +322,11 @@ export function answer(scenario: MockScenario, url: URL, init: RequestInit): Res
     }
 
     if (inside !== undefined) {
-        return method === 'GET' ? readWorkspace(scenario, inside, url) : writeWorkspace(scenario, inside, method);
+        return method === 'GET' ? readWorkspace(scenario, inside, url) : writeWorkspace(scenario, inside, method, body);
     }
 
     if (url.pathname.startsWith('/api/v1/system')) {
-        return answerSystem(scenario, url.pathname.replace('/api/v1/system', ''), method);
+        return answerSystem(scenario, url.pathname.replace('/api/v1/system', ''), method, body);
     }
 
     if (url.pathname === '/api/v1/account/sessions' && method === 'GET') {
@@ -284,6 +335,22 @@ export function answer(scenario: MockScenario, url: URL, init: RequestInit): Res
 
     if (url.pathname === '/api/v1/session') {
         return sessionFor(scenario);
+    }
+
+    if (url.pathname === '/api/v1/setup' && method === 'GET') {
+        return record(freshServer.gate());
+    }
+
+    if (url.pathname === '/api/v1/setup') {
+        freshServer.createPerson();
+
+        return done();
+    }
+
+    if (url.pathname === '/api/v1/setup/code') {
+        const text = 'This is not the setup code of this server. Run monitor-setup link on the host for a new link.';
+
+        return freshServer.accept(String(body.code)) ? done() : json({ message: text, errors: { code: [text] } }, 422);
     }
 
     if (url.pathname === '/api/v1/live') {

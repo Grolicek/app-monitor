@@ -11,17 +11,19 @@ use App\Models\Membership;
 use App\Models\User;
 use App\Modules\Account\Sessions\AccountSessions;
 use App\Modules\Account\Support\AccountRights;
+use App\Modules\System\Administrators;
 
 /** Everything an owner reads about one person. */
 final readonly class MemberDetail
 {
-    public function __construct(private AccountRights $rights, private AccountSessions $sessions) {}
+    public function __construct(private AccountRights $rights, private AccountSessions $sessions, private Administrators $administrators) {}
 
     /** @return array<string, mixed> */
     public function of(Membership $membership, Access $access, User $reader, ?string $currentSessionId): array
     {
         $user = $membership->user;
         $mayManage = $this->rights->mayManage($reader, $membership);
+        $isLastLocalAdministrator = $user->is_administrator && $this->administrators->isLastLocal($user);
         $mayReadSessions = $mayManage || $user->is($reader);
 
         return [
@@ -38,10 +40,11 @@ final readonly class MemberDetail
             'sessions' => $mayReadSessions ? $this->sessions->list($user, $currentSessionId) : [],
             'can' => [
                 'manageAccount' => $mayManage,
-                'changeSource' => $this->rights->mayChangeSource($reader, $membership),
+                'changeSource' => ! $isLastLocalAdministrator && $this->rights->mayChangeSource($reader, $membership),
                 'setAdministrator' => $this->rights->mayChangeAdministrator($reader, $user),
                 'remove' => $this->rights->mayRemove($membership),
             ],
+            'isLastLocalAdministrator' => $isLastLocalAdministrator,
             'sources' => array_map(fn (AccountSource $source): string => $source->value, $this->rights->sources($user)),
         ];
     }

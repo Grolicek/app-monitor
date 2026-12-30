@@ -52,6 +52,7 @@ export function memberDetail(member: Member): MemberDetail {
                 ? []
                 : sessions.map((entry) => ({ ...entry, isCurrent: isSelf && entry.isCurrent })),
         can: { manageAccount: true, changeSource: !isSelf, setAdministrator: !isSelf, remove: !isSelf },
+        isLastLocalAdministrator: isSelf,
         sources: ['local', 'directory', 'sso'],
     };
 }
@@ -233,8 +234,14 @@ export function updatesFor(scenario: string): Updates {
         version: '1.4.0',
         isReleased: true,
         updater: isMissing
-            ? { isConnected: false, seenAt: null, engine: null, version: null }
-            : { isConnected: true, seenAt: ago(12_000), engine: 'quadlet', version: '1.4.0' },
+            ? {
+                  isConnected: false,
+                  seenAt: null,
+                  engine: null,
+                  version: null,
+                  command: 'monitor-setup change --updater on',
+              }
+            : { isConnected: true, seenAt: ago(12_000), engine: 'quadlet', version: '1.4.0', command: null },
         available: isMissing
             ? null
             : {

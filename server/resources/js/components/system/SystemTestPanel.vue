@@ -9,6 +9,7 @@ import ResultNote from '@/components/ui/ResultNote.vue';
 import { useSession } from '@/composables/useSession';
 import { useText } from '@/i18n';
 import { failureText } from '@/lib/failure';
+import { testInput } from '@/lib/systemSections';
 
 const props = defineProps<{
     section: string;
@@ -31,7 +32,8 @@ async function run(): Promise<void> {
     result.value = null;
 
     try {
-        const input = props.input === null || value.value.trim() === '' ? {} : { [props.input]: value.value.trim() };
+        const entered = props.input === null || value.value.trim() === '' ? {} : { [props.input]: value.value.trim() };
+        const input = { ...testInput(props.section), ...entered };
         result.value = await systemApi.testSection(props.section, props.values(), input);
     } catch (error) {
         result.value = { isOk: false, message: failureText(error, t('system.testFailed')), details: [] };

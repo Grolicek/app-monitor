@@ -81,6 +81,24 @@ final readonly class SafeAddress
     }
 
     /**
+     * The verified addresses of a host for a connection that is no web request.
+     *
+     * @return non-empty-list<string>
+     *
+     * @throws InvalidArgumentException
+     */
+    public function addressesOf(string $host): array
+    {
+        $addresses = $this->addresses(strtolower(trim($host, '[]')));
+
+        foreach ($addresses as $address) {
+            $this->assertAddressAllowed($address);
+        }
+
+        return $addresses;
+    }
+
+    /**
      * @return array{host: string, port: int, addresses: non-empty-list<string>}
      */
     private function target(string $url): array

@@ -6,6 +6,7 @@ namespace App\Modules\Updates\Http;
 
 use App\Http\Api\Support\Format;
 use App\Models\UpdateRun;
+use App\Modules\Setup\Hints\HostCommands;
 use App\Modules\Updates\UpdateDesk;
 use App\Modules\Updates\UpdateWindow;
 use App\Modules\Updates\Version;
@@ -15,7 +16,7 @@ final readonly class UpdatesResource
 {
     private const int SHOWN_RUNS = 20;
 
-    public function __construct(private UpdateDesk $desk) {}
+    public function __construct(private UpdateDesk $desk, private HostCommands $commands) {}
 
     /** @return array<string, mixed> */
     public function toArray(): array
@@ -36,6 +37,7 @@ final readonly class UpdatesResource
                 'seenAt' => Format::time($status->seen_at),
                 'engine' => $status->engine,
                 'version' => $status->updater_version,
+                'command' => $isConnected ? null : $this->commands->installUpdater(),
             ],
             'available' => $offered === null ? null : [
                 'version' => $offered->text,

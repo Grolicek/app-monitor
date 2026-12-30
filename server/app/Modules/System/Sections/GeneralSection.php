@@ -7,11 +7,16 @@ namespace App\Modules\System\Sections;
 use App\Core\Contracts\ConvertsSettings;
 use App\Core\Contracts\DescribesFields;
 use App\Core\Contracts\SystemSection;
+use App\Core\Contracts\TestsSettings;
+use App\Core\Data\TestOutcome;
 use App\Core\Languages;
+use App\Modules\Setup\Reach\AddressTest;
 use Closure;
 
-final class GeneralSection implements ConvertsSettings, DescribesFields, SystemSection
+final readonly class GeneralSection implements ConvertsSettings, DescribesFields, SystemSection, TestsSettings
 {
+    public function __construct(private AddressTest $address) {}
+
     public static function key(): string
     {
         return 'general';
@@ -61,5 +66,12 @@ final class GeneralSection implements ConvertsSettings, DescribesFields, SystemS
     public static function fromConfig(Closure $server): array
     {
         return [];
+    }
+
+    public function test(array $input): TestOutcome
+    {
+        $origin = $input['origin'] ?? null;
+
+        return $this->address->run((string) config('app.url'), is_string($origin) ? $origin : null);
     }
 }

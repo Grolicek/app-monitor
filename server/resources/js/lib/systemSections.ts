@@ -53,8 +53,11 @@ export interface SystemFieldGroup {
 
 export interface SystemSectionForm {
     groups: SystemFieldGroup[];
-    /** What the test of unsaved values asks for. Without it the section has no test. */
-    test?: { input: 'to' | 'username' | null; when: (draft: SystemDraft) => boolean };
+    /**
+     * What the test of unsaved values asks for. Without it the section has no test. A field that is tried before saving
+     * asks for a second press when it fails.
+     */
+    test?: { input: 'to' | 'username' | null; when: (draft: SystemDraft) => boolean; triesBeforeSaving?: string };
 }
 
 const isAutomatic = (draft: SystemDraft): boolean => draft.isAutomatic === true;
@@ -81,6 +84,7 @@ export const SYSTEM_FORMS: Record<SystemSectionKey, SystemSectionForm> = {
                 ],
             },
         ],
+        test: { input: null, when: (draft) => draft.url !== '', triesBeforeSaving: 'url' },
     },
     security: {
         groups: [
@@ -293,7 +297,7 @@ export function isShown(section: SystemSectionKey, field: string, draft: SystemD
     return own !== undefined && (group?.when?.(draft) ?? true) && (own.when?.(draft) ?? true);
 }
 
-function draftValue(field: SystemField, value: SystemValue | undefined): SystemDraft[string] {
+export function draftValue(field: SystemField, value: SystemValue | undefined): SystemDraft[string] {
     switch (field.type) {
         case 'boolean':
             return value === true;
@@ -371,4 +375,9 @@ export function missingFields(
             return value === null || (Array.isArray(value) && value.length === 0);
         })
         .map((field) => field.name);
+}
+
+/** The server cannot know what the address bar shows, and that address works without any try. */
+export function testInput(section: string): Record<string, string> {
+    return section === 'general' ? { origin: window.location.origin } : {};
 }

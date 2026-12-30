@@ -24,7 +24,7 @@ it('is closed to everybody but administrators', function (string $method, string
 it('shows an installation without an updater', function (): void {
     $this->actingAs(administrator())->getJson(UPDATES)->assertOk()->assertExactJson(['data' => [
         'version' => '1.9.0', 'isReleased' => true,
-        'updater' => ['isConnected' => false, 'seenAt' => null, 'engine' => null, 'version' => null],
+        'updater' => ['isConnected' => false, 'seenAt' => null, 'engine' => null, 'version' => null, 'command' => 'bash install.sh'],
         'available' => null, 'checkedAt' => null, 'checkError' => null, 'isChecking' => false, 'nextWindowAt' => null, 'run' => null, 'runs' => [],
     ]]);
     $this->postJson(UPDATES.'/check')->assertUnprocessable();
@@ -39,7 +39,7 @@ it('installs a version that a person asked for', function (): void {
         ->and(poll())->toBe(['action' => 'none', 'runId' => null, 'version' => null, 'keepsBackups' => 5]);
 
     $this->getJson(UPDATES)->assertJsonPath('data.available', ['version' => '1.10.0', 'notes' => '- New', 'publishedAt' => '2027-01-01T10:00:00Z'])
-        ->assertJsonPath('data.updater', ['isConnected' => true, 'seenAt' => '2027-01-04T03:30:00Z', 'engine' => 'quadlet', 'version' => '1.0.0']);
+        ->assertJsonPath('data.updater', ['isConnected' => true, 'seenAt' => '2027-01-04T03:30:00Z', 'engine' => 'quadlet', 'version' => '1.0.0', 'command' => null]);
     $this->postJson(UPDATES.'/install', ['version' => '1.11.0'])->assertUnprocessable();
     $this->postJson(UPDATES.'/install', ['version' => ['x']])->assertUnprocessable();
     $this->postJson(UPDATES.'/install', ['version' => '1.10.0'])->assertOk()->assertJsonPath('data.run.status', 'waiting')

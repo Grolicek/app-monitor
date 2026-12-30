@@ -38,11 +38,16 @@ final readonly class AccountRights
             return false;
         }
 
-        return ! $user->is_administrator || $this->administrators->active()->whereKeyNot($user->id)->exists();
+        return ! $user->is_administrator
+            || (! $this->administrators->isLastLocal($user) && $this->administrators->active()->whereKeyNot($user->id)->exists());
     }
 
     public function mayRemove(Membership $membership): bool
     {
+        if ($this->administrators->isLastLocalWithout($membership)) {
+            return false;
+        }
+
         if ($membership->role !== MemberRole::Owner) {
             return true;
         }

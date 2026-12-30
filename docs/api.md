@@ -14,11 +14,14 @@ Roles: a viewer reads, a member also acts on problems, an owner also changes set
 
 | Method and path | Body or query | Answer |
 |---|---|---|
-| `GET /api/v1/session` | | `{product: {name, slug}, user: User or null, workspaces: [{id, slug, name, role}], oidc: {enabled, label, passwordUrl}, signIn: {password: bool, directory: {enabled, label, passwordUrl}, usesUsername: bool}, mailEnabled: bool, setupRequired: bool}`, open to guests |
+| `GET /api/v1/session` | | `{product: {name, slug}, user: User or null, workspaces: [{id, slug, name, role}], oidc: {enabled, label, passwordUrl}, signIn: {password: bool, directory: {enabled, label, passwordUrl}, usesUsername: bool}, mailEnabled: bool, setupRequired: bool, isSetupOpen: bool, repository: string or null}`, open to guests. `isSetupOpen` is true for an administrator until the guided setup ends |
 | `POST /login` | `email, password, remember`, where `email` holds an address or the user name of the directory | `{two_factor: bool}` from Fortify |
 | `POST /two-factor-challenge` | `code` or `recovery_code` | 204 |
 | `POST /logout` | | 204 |
-| `POST /api/v1/setup` | `workspaceName, name, email, password, password_confirmation` | first owner, works only while no user exists |
+| `GET /api/v1/setup` | | `{isRequired, needsCode, isCodeReady, command}`, open to guests. `command` prints a link with the code on the host |
+| `POST /api/v1/setup/code` | `code` | 204 and the session may set up the server, 422 for a wrong or missing code, 404 once a user exists |
+| `POST /api/v1/setup` | `workspaceName, name, email, password, password_confirmation, timezone?` | first administrator, 403 with the code `setup_code_required` before the code was entered, 404 once a user exists |
+| `GET /api/v1/address-proof/{nonce}` | | `{proof}`, which only this installation can compute. The test of the address uses it |
 | `GET /auth/oidc/redirect` | `next` optional, a path of this server | browser redirect |
 
 `User` is `{id, name, email, isEmailConfirmed, pendingEmail, locale, twoFactorEnabled, isAdministrator, source, mustEnableTwoFactor}`. `source` is `local`, `directory` or `sso` and decides how the person signs in. While `mustEnableTwoFactor` is true, every path of a workspace and of the system answers 403 with `{message, code: "two_factor_required"}`. It stays false for `sso`, because the provider asks for the second factor. `signIn.password` tells whether everybody may use a password of this server. Administrators may in any case.
@@ -172,6 +175,7 @@ interface MemberDetail extends Member {
   }
   sessions: AccountSession[]                 // empty for a reader who may not manage the account
   can: { manageAccount: boolean; changeSource: boolean; setAdministrator: boolean; remove: boolean }
+  isLastLocalAdministrator: boolean
   sources: ('local' | 'directory' | 'sso')[] // the ones that work at the moment, and the present one
 }
 interface EventSummary { id: number; type: string; name: string; status: string | null; statusCode: number | null; durationMs: number | null; occurredAt: string; host: string | null; release: string | null; traceId: string | null }
@@ -247,7 +251,7 @@ All paths are open to owners only.
 - The source `local` mails a link for a new password. Only a server without mail returns it once as `resetUrl`. A link that passed through the hands of an owner does not confirm the address.
 - A new source ends every place where the person is signed in. A block and a removal do the same when the person has no other workspace and is no administrator. A new password ends all other places.
 - A new address is unconfirmed, and the present one receives a message.
-- Only administrators change `isAdministrator`, otherwise the answer is 403. The last active one stays.
+- Only administrators change `isAdministrator`, otherwise the answer is 403. The last active one stays. The last one with a password of this server also keeps the right, the source and the access, and every attempt answers 422.
 - `POST /members` also takes `source`, and `username` for a person of the directory. This person is active at once, needs no `name` and `email`, and the answer has no link. An unknown user name, or an address that belongs to a different account, answers 422 on `username`.
 
 `docs/directory.md` explains the rules of the directory.
@@ -279,7 +283,12 @@ These paths start with `/api/v1/system` and are open to administrators only. Eve
 | `GET /settings/{section}` | | `SystemSection` |
 | `PUT /settings/{section}` | the values of the section | `SystemSection` |
 | `DELETE /settings/{section}` | | `SystemSection` with the values of the server |
-| `POST /settings/{section}/test` | `{values, input}` | `{isOk, message, details: [{label, value}]}` for `mail`, `directory` and `sso`, 404 for the others |
+| `POST /settings/{section}/test` | `{values, input}` | `{isOk, message, details: [{label, value}]}` for `general`, `mail`, `directory` and `sso`, 404 for the others |
+| `GET /setup` | | `SetupReport` |
+| `PATCH /setup/{step}` | `state` of `skipped` or `open` | `SetupReport`, 422 for a step that is required |
+| `GET /setup/{step}/check` | | `{key, status, message}` of a check that runs now |
+| `GET /setup/suggestions` | `step, origin, timezone` | `{section: {field: {value, from}}}`, all steps without `step`. `from` is `host`, `request`, `browser`, `dns`, `address`, `directory` or `setup` |
+| `POST /setup/finish` | | `SetupReport`, 422 while a required step is open |
 | `GET /status` | | `{version, startedChecks: [{key, status, value, at}], facts: [{key, value}]}` |
 | `GET /updates` | | `Updates` |
 | `POST /updates/check` | | `Updates` with `isChecking` true until the updater reports, 422 without an updater |
@@ -305,7 +314,7 @@ interface SystemSection {
 
 interface Updates {
   version: string; isReleased: boolean       // a build without a version is replaced by hand only
-  updater: { isConnected: boolean; seenAt: string | null; engine: 'quadlet' | 'compose' | null; version: string | null }
+  updater: { isConnected: boolean; seenAt: string | null; engine: 'quadlet' | 'compose' | null; version: string | null; command: string | null }   // command installs it, null while it reports
   available: { version: string; notes: string; publishedAt: string | null } | null   // null unless it is newer
   checkedAt: string | null; checkError: string | null; isChecking: boolean
   nextWindowAt: string | null                // the next start, null while automatic updates are off
@@ -320,6 +329,11 @@ interface UpdateRun {
   trigger: 'person' | 'automatic'; requestedBy: { id: number | null; name: string } | null
   message: string | null; backup: { name: string; bytes: number } | null
   startedAt: string | null; finishedAt: string | null      // startedAt is null while the run waits
+}
+
+interface SetupReport {
+  steps: { key: 'administrator' | 'general' | 'sign-in' | 'mail' | 'updates' | 'application'; state: 'done' | 'skipped' | 'open'; isRequired: boolean }[]
+  finishedAt: string | null
 }
 
 interface SystemWorkspace { id: number; slug: string; name: string; users: number; projects: number; role: 'owner' | 'member' | 'viewer' | null; createdAt: string }

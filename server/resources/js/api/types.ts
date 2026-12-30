@@ -49,6 +49,9 @@ export interface Session {
     signIn: { password: boolean; directory: SignInPlace; usesUsername: boolean };
     mailEnabled: boolean;
     setupRequired: boolean;
+    isSetupOpen: boolean;
+    /** Where the images of this server come from, as owner/name. */
+    repository: string | null;
 }
 
 export interface HealthFinding {
@@ -388,6 +391,8 @@ export interface MemberDetail extends Member {
     };
     sessions: AccountSession[];
     can: { manageAccount: boolean; changeSource: boolean; setAdministrator: boolean; remove: boolean };
+    /** Nothing may take the local password, the right or the access from this person. */
+    isLastLocalAdministrator: boolean;
     sources: AccountSource[];
 }
 
@@ -433,6 +438,29 @@ export interface SystemTest {
     details: { label: string; value: string }[];
 }
 
+export interface SetupGate {
+    isRequired: boolean;
+    needsCode: boolean;
+    isCodeReady: boolean;
+    command: string | null;
+}
+
+export type SetupStepState = 'done' | 'skipped' | 'open';
+
+export interface SetupReport {
+    steps: { key: string; state: SetupStepState; isRequired: boolean }[];
+    finishedAt: string | null;
+}
+
+export interface SetupCheck {
+    key: string;
+    status: Status;
+    message: string;
+}
+
+/** Values the server found, by section and field, with the place each one comes from. */
+export type SetupSuggestions = Record<string, Record<string, { value: SystemValue; from: string }>>;
+
 export interface SystemStatus {
     version: string;
     startedChecks: { key: string; status: Status; value: string | null; at: string | null }[];
@@ -458,7 +486,13 @@ export interface UpdateRun {
 export interface Updates {
     version: string;
     isReleased: boolean;
-    updater: { isConnected: boolean; seenAt: string | null; engine: string | null; version: string | null };
+    updater: {
+        isConnected: boolean;
+        seenAt: string | null;
+        engine: string | null;
+        version: string | null;
+        command: string | null;
+    };
     available: { version: string; notes: string; publishedAt: string | null } | null;
     checkedAt: string | null;
     checkError: string | null;

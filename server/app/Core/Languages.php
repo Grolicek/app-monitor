@@ -40,6 +40,24 @@ final class Languages
      */
     public static function bestFor(array $wanted): string
     {
+        $found = self::closest($wanted);
+
+        if ($found !== null) {
+            return $found;
+        }
+
+        $default = config('monitor.defaults.locale');
+
+        return self::has($default) ? $default : self::codes()[0];
+    }
+
+    /**
+     * The first language somebody asks for that exists here.
+     *
+     * @param  array<array-key, string>  $wanted
+     */
+    public static function closest(array $wanted): ?string
+    {
         foreach ($wanted as $tag) {
             $found = self::matching(strtolower(str_replace('_', '-', $tag)));
 
@@ -48,9 +66,7 @@ final class Languages
             }
         }
 
-        $default = config('monitor.defaults.locale');
-
-        return self::has($default) ? $default : self::codes()[0];
+        return null;
     }
 
     private static function matching(string $tag): ?string

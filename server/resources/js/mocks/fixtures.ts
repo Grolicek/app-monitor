@@ -1102,4 +1102,6 @@ export const session: Session = {
     },
     mailEnabled: true,
     setupRequired: false,
+    isSetupOpen: false,
+    repository: 'example/monitor',
 };

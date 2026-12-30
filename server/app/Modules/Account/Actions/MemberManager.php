@@ -17,6 +17,7 @@ use App\Modules\Account\Notifications\InvitationNotification;
 use App\Modules\Account\Sessions\AccountSessions;
 use App\Modules\Account\Support\MailDelivery;
 use App\Modules\Account\Support\MemberChange;
+use App\Modules\System\Administrators;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ final readonly class MemberManager
 {
     private const int TRANSACTION_ATTEMPTS = 3;
 
-    public function __construct(private AccountLinks $links, private NotificationSettings $notifications, private Directory $directory, private DirectoryAccounts $directoryAccounts, private AccountSessions $sessions) {}
+    public function __construct(private AccountLinks $links, private NotificationSettings $notifications, private Directory $directory, private DirectoryAccounts $directoryAccounts, private AccountSessions $sessions, private Administrators $administrators) {}
 
     /**
      * Nobody becomes a member here. The person accepts through the link, which leaves the server by mail when it can.
@@ -89,6 +90,10 @@ final readonly class MemberManager
                 $this->protectLastOwner($membership);
             }
 
+            if ($change->isBlocked === true) {
+                $this->protectLastAdministrator($membership);
+            }
+
             $membership->role = $change->role ?? $membership->role;
 
             if ($change->isBlocked !== null) {
@@ -124,6 +129,7 @@ final readonly class MemberManager
         DB::transaction(function () use ($membership): void {
             $this->lock($membership);
             $this->protectLastOwner($membership);
+            $this->protectLastAdministrator($membership);
             $this->problemsOf($membership)->update(['owner_id' => null]);
             $membership->delete();
 
@@ -269,6 +275,13 @@ final readonly class MemberManager
 
         if ($owners->contains('id', $membership->id) && $otherOwners->isEmpty()) {
             throw ValidationException::withMessages(['role' => __('A workspace needs at least one owner.')]);
+        }
+    }
+
+    private function protectLastAdministrator(Membership $membership): void
+    {
+        if ($membership->user->is_administrator && $membership->user->activeMemberships()->whereKeyNot($membership->id)->doesntExist()) {
+            $this->administrators->ensureLocalOneRemainsWithout($membership->user, 'role');
         }
     }
 

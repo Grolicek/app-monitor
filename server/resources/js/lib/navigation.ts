@@ -10,6 +10,7 @@ import {
     KeyRound,
     Languages,
     LayoutGrid,
+    ListChecks,
     LogIn,
     Mail,
     Palette,
@@ -36,6 +37,8 @@ export interface SectionEntry {
     icon: Component;
     /** Further route names that belong to this entry. */
     also?: string[];
+    /** Shown only until the guided setup is finished. */
+    isUntilSetupEnds?: boolean;
 }
 
 export interface SectionGroup {
@@ -70,6 +73,7 @@ export const SECTIONS: Record<SectionArea, SectionGroup[]> = {
         {
             key: 'server',
             entries: [
+                { name: 'setup-overview', icon: ListChecks, isUntilSetupEnds: true },
                 { name: 'system-status', icon: HeartPulse },
                 { name: 'system-updates', icon: CircleArrowUp },
                 { name: 'system-general', icon: SlidersHorizontal },

@@ -11,12 +11,14 @@ use App\Modules\Account\Oidc\OidcSettings;
 use App\Modules\Account\Support\MailDelivery;
 use App\Modules\Account\Support\PasswordPlace;
 use App\Modules\Account\Support\PasswordPolicy;
+use App\Modules\Setup\Hints\HostHints;
+use App\Modules\Setup\SetupProgress;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 final readonly class SessionController
 {
-    public function __construct(private InstallFirstWorkspace $installer, private OidcSettings $oidc, private DirectorySettings $directory) {}
+    public function __construct(private InstallFirstWorkspace $installer, private OidcSettings $oidc, private DirectorySettings $directory, private SetupProgress $setup, private HostHints $hints) {}
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -37,6 +39,8 @@ final readonly class SessionController
             ],
             'mailEnabled' => MailDelivery::isConfigured(),
             'setupRequired' => $user === null && $this->installer->isRequired(),
+            'isSetupOpen' => $user?->is_administrator === true && $this->setup->isOpen(),
+            'repository' => $user === null ? null : $this->hints->repository(),
         ]);
     }
 }

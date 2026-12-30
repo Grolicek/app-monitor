@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router';
+import { SETUP_STEPS } from './lib/setupSteps';
 import { SYSTEM_SECTIONS } from './lib/systemSections';
 import { currentSession, homeWorkspace, LAST_WORKSPACE_KEY, loadSession } from './composables/useSession';
 import { trackNavigation } from './lib/pageLoading';
@@ -90,12 +91,6 @@ export function createAppRouter() {
                         meta: { isGuest: true },
                     },
                     {
-                        path: 'setup',
-                        name: 'setup',
-                        component: () => import('./pages/guest/SetupPage.vue'),
-                        meta: { isGuest: true },
-                    },
-                    {
                         path: 'forgot-password',
                         name: 'forgot-password',
                         component: () => import('./pages/guest/ForgotPasswordPage.vue'),
@@ -123,6 +118,30 @@ export function createAppRouter() {
                         name: 'unreachable',
                         component: () => import('./pages/guest/UnreachablePage.vue'),
                         meta: { isOpen: true },
+                    },
+                ],
+            },
+            {
+                path: '/setup',
+                component: () => import('./components/layout/SetupLayout.vue'),
+                children: [
+                    {
+                        path: '',
+                        name: 'setup',
+                        component: () => import('./pages/guest/SetupPage.vue'),
+                        meta: { isGuest: true },
+                    },
+                    {
+                        path: 'overview',
+                        name: 'setup-overview',
+                        component: () => import('./pages/setup/OverviewPage.vue'),
+                        meta: { administratorOnly: true },
+                    },
+                    {
+                        path: `:step(${SETUP_STEPS.map((step) => step.key).join('|')})`,
+                        name: 'setup-step',
+                        component: () => import('./pages/setup/StepPage.vue'),
+                        meta: { administratorOnly: true },
                     },
                 ],
             },

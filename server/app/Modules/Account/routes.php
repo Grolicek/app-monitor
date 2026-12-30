@@ -8,13 +8,14 @@ use App\Modules\Account\Http\InvitationController;
 use App\Modules\Account\Http\OidcController;
 use App\Modules\Account\Http\SessionController;
 use App\Modules\Account\Http\SetupController;
+use App\Modules\Setup\Http\RequireSetupCode;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('web')->group(function (): void {
     Route::prefix('api/v1')->group(function (): void {
         Route::get('session', SessionController::class);
 
-        Route::post('setup', SetupController::class)->middleware('throttle:setup');
+        Route::post('setup', SetupController::class)->middleware(['throttle:setup', RequireSetupCode::class]);
 
         Route::middleware(['auth', 'throttle:account'])->prefix('email-confirmation')->group(function (): void {
             Route::post('/', [EmailConfirmationController::class, 'confirm'])->middleware('signed:relative')->name('email-confirmation.confirm');

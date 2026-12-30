@@ -22,6 +22,7 @@ const props = defineProps<{
     section: SystemSectionKey;
     field: SystemField;
     hasSecret: boolean;
+    origin?: string;
     error?: string;
 }>();
 const value = defineModel<string | boolean | GroupRole[] | number[]>({ required: true });
@@ -37,6 +38,7 @@ const hint = computed(() => {
     return te(key) ? t(key) : undefined;
 });
 const shared = computed(() => ({ id: props.id, label: label.value, hint: hint.value, error: props.error }));
+const traced = computed(() => ({ ...shared.value, origin: props.origin }));
 const workspaces =
     props.field.type === 'workspace'
         ? useServerQuery({ key: ['workspaces'], load: (signal) => systemApi.workspaces(signal) })
@@ -74,12 +76,13 @@ const cards = computed(() =>
         :id="id"
         v-model="value as string"
         :legend="label"
+        :origin="origin"
         :choices="cards"
         :error="error"
     />
     <SelectField
         v-else-if="['select', 'zone', 'language', 'workspace'].includes(field.type)"
-        v-bind="shared"
+        v-bind="traced"
         v-model="value as string"
         :options="options"
         :width="field.width"
@@ -93,7 +96,7 @@ const cards = computed(() =>
     />
     <TextareaField
         v-else-if="field.type === 'list' || field.type === 'lines'"
-        v-bind="shared"
+        v-bind="traced"
         v-model="value as string"
         :optional="field.isOptional"
         :rows="field.type === 'list' ? 2 : 4"
@@ -101,7 +104,7 @@ const cards = computed(() =>
     />
     <TextField
         v-else
-        v-bind="shared"
+        v-bind="traced"
         v-model="value as string"
         :type="field.type === 'number' ? 'text' : field.type"
         :inputmode="field.type === 'number' ? 'numeric' : undefined"

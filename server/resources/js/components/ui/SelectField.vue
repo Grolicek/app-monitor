@@ -14,6 +14,7 @@ const props = withDefaults(
         label: string;
         options: SelectOption[];
         hint?: string;
+        origin?: string;
         error?: string;
         optional?: boolean;
         width?: FieldWidth;
@@ -30,6 +31,7 @@ const widthClass = computed(() => FIELD_WIDTHS[props.width]);
         v-slot="{ describedBy, invalid }"
         :label="label"
         :hint="hint"
+        :origin="origin"
         :error="error"
         :optional="optional"
     >

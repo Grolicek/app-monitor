@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { systemApi } from '@/api/endpoints';
-import type { SystemSection } from '@/api/types';
+import { ApiError } from '@/api/client';
+import type { SetupSuggestions, SystemSection } from '@/api/types';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import FormSection from '@/components/ui/FormSection.vue';
 import FormShell from '@/components/ui/FormShell.vue';
@@ -10,6 +11,7 @@ import { fieldId, useForm, type Rules } from '@/composables/useForm';
 import { useNotice } from '@/composables/useNotice';
 import { loadSession } from '@/composables/useSession';
 import { useText } from '@/i18n';
+import { foundValues, isSame, withFound } from '@/lib/suggestions';
 import {
     fieldsOf,
     isShown,
@@ -17,13 +19,26 @@ import {
     SYSTEM_FORMS,
     systemDraftOf,
     systemValuesOf,
+    testInput,
     type SystemDraft,
     type SystemSectionKey,
 } from '@/lib/systemSections';
+import RedirectAddress from './RedirectAddress.vue';
 import SystemFieldInput from './SystemFieldInput.vue';
 import SystemTestPanel from './SystemTestPanel.vue';
 
-const props = defineProps<{ section: SystemSectionKey; saved: SystemSection }>();
+/**
+ * The guided setup shows the same form with found values, a preset that needs no field, and its own buttons.
+ */
+const props = defineProps<{
+    section: SystemSectionKey;
+    saved: SystemSection;
+    isSetup?: boolean;
+    suggestions?: SetupSuggestions;
+    preset?: SystemDraft;
+    action?: string;
+}>();
+const emit = defineEmits<{ saved: [section: SystemSection] }>();
 const { t, format } = useText();
 const { succeed } = useNotice();
 const queryClient = useQueryClient();
@@ -33,10 +48,16 @@ const groups = computed(() =>
     SYSTEM_FORMS[props.section].groups
         .map((group) => ({
             key: group.key,
-            fields: group.fields.filter((field) => isShown(props.section, field.name, form.values.draft)),
+            fields: group.fields.filter(
+                (field) =>
+                    props.preset?.[field.name] === undefined && isShown(props.section, field.name, form.values.draft),
+            ),
         }))
         .filter((group) => group.fields.length > 0),
 );
+const found = computed(() => (props.isSetup ? foundValues(props.section, props.saved, props.suggestions) : {}));
+const start = { ...systemDraftOf(props.section, props.saved.values), ...props.preset };
+let acceptedFailure: unknown = null;
 const test = computed(() => SYSTEM_FORMS[props.section].test);
 
 function rules(): Rules<{ draft: SystemDraft }> {
@@ -52,12 +73,58 @@ function rules(): Rules<{ draft: SystemDraft }> {
 }
 
 const form = useForm<{ draft: SystemDraft }>({
-    values: { draft: systemDraftOf(props.section, props.saved.values) },
+    values: { draft: withFound(start, start, found.value) },
     rules: rules(),
     save: async ({ draft }) => {
+        await tryBeforeSaving(draft);
         const answer = await systemApi.saveSection(props.section, systemValuesOf(props.section, draft));
         await accept(answer, 'system.saved');
+        emit('saved', answer);
     },
+});
+
+function originOf(name: string): string | undefined {
+    const value = found.value[name];
+
+    return value !== undefined && isSame(value.draft, form.values.draft[name])
+        ? t(`setup.from.${value.place}`)
+        : undefined;
+}
+
+/** A failed try is shown once. The person may know better than the server, so the second press saves. */
+async function tryBeforeSaving(draft: SystemDraft): Promise<void> {
+    const name = test.value?.triesBeforeSaving;
+    const value = name === undefined ? undefined : draft[name];
+
+    if (
+        name === undefined ||
+        value === acceptedFailure ||
+        (!props.isSetup && isSame(value, systemDraftOf(props.section, props.saved.values)[name]))
+    ) {
+        return;
+    }
+
+    const outcome = await systemApi.testSection(
+        props.section,
+        systemValuesOf(props.section, draft),
+        testInput(props.section),
+    );
+    const isFormWrong = outcome.details.length > 0;
+
+    if (!outcome.isOk && !isFormWrong) {
+        acceptedFailure = value;
+        throw new ApiError(422, '', { [name]: [t('system.saveAnyway', { reason: outcome.message })] });
+    }
+}
+
+watch(found, (values) => {
+    const filled = { draft: withFound(form.values.draft, start, values) };
+
+    if (form.isDirty) {
+        form.values.draft = filled.draft;
+    } else {
+        form.reset(filled);
+    }
 });
 
 async function accept(answer: SystemSection, text: string): Promise<void> {
@@ -68,7 +135,10 @@ async function accept(answer: SystemSection, text: string): Promise<void> {
         queryClient.invalidateQueries({ queryKey: ['@server', 'status'] }),
         loadSession(),
     ]);
-    succeed(t(text));
+
+    if (!props.isSetup) {
+        succeed(t(text));
+    }
 }
 
 async function reset(): Promise<void> {
@@ -78,13 +148,15 @@ async function reset(): Promise<void> {
 
 <template>
     <div class="space-y-6">
-        <FormShell :form="form" :action="t('common.save')" is-page>
+        <FormShell :form="form" :action="action ?? t('common.save')" is-page>
+            <template v-if="$slots.secondary" #secondary><slot name="secondary" /></template>
             <FormSection
                 v-for="group in groups"
                 :key="group.key"
                 :title="t(`system.group.${section}.${group.key}`)"
                 :text="t(`system.groupText.${section}.${group.key}`)"
             >
+                <RedirectAddress v-if="section === 'sso' && group.key === 'provider'" />
                 <SystemFieldInput
                     v-for="field in group.fields"
                     :id="fieldId(form.id, field.name)"
@@ -93,6 +165,7 @@ async function reset(): Promise<void> {
                     :section="section"
                     :field="field"
                     :has-secret="secrets[field.name] === true"
+                    :origin="originOf(field.name)"
                     :error="form.errors[field.name]"
                 />
             </FormSection>
@@ -103,7 +176,7 @@ async function reset(): Promise<void> {
                 :values="() => systemValuesOf(section, form.values.draft)"
             />
         </FormShell>
-        <p v-if="saved.updatedAt" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-2">
+        <p v-if="saved.updatedAt && !isSetup" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-2">
             <span>{{
                 t(saved.updatedBy ? 'system.changedBy' : 'system.changedAt', {
                     name: saved.updatedBy?.name ?? '',

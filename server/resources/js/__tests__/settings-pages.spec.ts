@@ -253,7 +253,7 @@ describe('tokens', () => {
 
         expect(sent('POST /environments/1/token')).toBeDefined();
         expect(wrapper.find('textarea').element.value).toContain('MONITOR_TOKEN=mon_');
-        expect(wrapper.text()).toContain('install the Laravel extension');
+        expect(wrapper.text()).toContain('Add both to the .env file');
         wrapper.unmount();
     });
 });

@@ -7,10 +7,15 @@ export function useServerQuery<T>(options: {
     key: MaybeRefOrGetter<readonly unknown[]>;
     load: (signal: AbortSignal) => Promise<T>;
     every?: number | false | Ref<number>;
+    enabled?: MaybeRefOrGetter<boolean>;
+    /** How long an answer counts as fresh. */
+    freshFor?: number;
 }): UseQueryReturnType<T, Error> {
     return useQuery<T, Error>({
         queryKey: computed(() => ['@server', ...toValue(options.key)]),
         queryFn: ({ signal }) => options.load(signal),
         refetchInterval: intervalOf(options.every ?? false),
+        enabled: computed(() => toValue(options.enabled ?? true)),
+        ...(options.freshFor === undefined ? {} : { staleTime: options.freshFor }),
     }) as UseQueryReturnType<T, Error>;
 }

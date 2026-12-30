@@ -234,14 +234,6 @@ const sk: Translated<typeof en> = {
         action: 'Uložiť heslo',
         done: 'Heslo je zmenené. Prihláste sa ním.',
     },
-    setup: {
-        title: 'Nastavenie monitora',
-        text: 'Vytvorí sa prvý pracovný priestor a jeho vlastník. Aplikácie a kolegov pridáte potom.',
-        workspace: 'Názov pracovného priestoru',
-        workspaceHint: 'Zvyčajne váš tím alebo firma.',
-        missingWorkspace: 'Zadajte názov pracovného priestoru',
-        action: 'Vytvoriť pracovný priestor',
-    },
     invitation: {
         page: 'Pozvánka',
         title: 'Pripojte sa k {name}',
@@ -694,13 +686,30 @@ const sk: Translated<typeof en> = {
         deleted: 'Projekt je zmazaný',
     },
     connect: {
-        title: 'Pripojenie prostredia {name}',
         once: 'Skopírujte si token teraz. Zobrazí sa len tento raz.',
+        title: 'Pripojte {name}',
         token: 'Token',
-        variables: 'Hodnoty do súboru prostredia',
-        laravel: 'Pridajte obe hodnoty do súboru .env aplikácie a nainštalujte rozšírenie pre Laravel.',
-        other: 'Zadajte obe hodnoty agentovi, ktorý beží vedľa aplikácie.',
-        next: 'Prvé údaje sa objavia na prehľade do minúty po reštarte.',
+        snippet: {
+            variables: 'Hodnoty do súboru prostredia',
+            laravel: 'Príkazy pre aplikáciu',
+            agent: 'Agent na tom istom hostiteľovi',
+            node: 'Príkazy pre službu',
+            nodeCode: 'Prvé riadky služby',
+            proof: 'Poslať prvý záznam z terminálu',
+        },
+        variablesFor: {
+            laravel: 'Pridajte obe do súboru .env aplikácie.',
+            node: 'Nastavte obe tam, kde sa služba spúšťa.',
+            other: 'Obe potrebuje agent, ktorý beží vedľa aplikácie.',
+        },
+        text: {
+            variables: 'Obe potrebuje aplikácia alebo agent vedľa nej.',
+            laravel: 'Spustite ich v priečinku aplikácie. Potom reštartujte jej workery.',
+            agent: 'Preberá záznamy od aplikácie a posiela ich sem. Rovnako funguje aj Podman.',
+            node: 'Spustite ich v priečinku služby. Agenta nepotrebuje.',
+            nodeCode: 'Záznamy potom odchádzajú každých pár sekúnd.',
+            proof: 'Overí, že adresa aj token fungujú. Záznam ostane medzi udalosťami.',
+        },
     },
     issue: {
         title: 'Issues',
@@ -890,6 +899,9 @@ const sk: Translated<typeof en> = {
         administratorText: 'Práva k celému serveru, navyše k role v tomto priestore.',
         administratorLabel: 'Môže nastavovať celý server',
         administratorHint: 'Prihlasovanie, poštu, uchovávanie dát a všetky pracovné priestory.',
+        lastAdministrator: 'Tento účet má vstup vždy otvorený',
+        lastAdministratorText:
+            'Je to posledný správca s heslom tohto servera, preto sa nedá zablokovať, odobrať ani presunúť. Zmení sa to, keď urobíte správcom iný lokálny účet.',
         tabs: 'Časti používateľa',
         tab: {
             profile: 'Profil',

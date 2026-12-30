@@ -59,9 +59,14 @@ final readonly class AccountManager
 
         try {
             DB::transaction(function () use ($user, $membership, $source, $values, $isMoving, $person, $isAdministrator, $actor, $currentSessionId): void {
+                $this->administrators->lock();
                 $this->lock($user);
                 $before = $user->only(self::AUDITED);
                 $this->applyValues($user, $values);
+
+                if ($isMoving && $source !== AccountSource::Local) {
+                    $this->administrators->ensureLocalOneRemainsWithout($user, 'source');
+                }
 
                 if ($isMoving) {
                     $this->move($user, $source, $person);

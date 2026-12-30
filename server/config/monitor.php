@@ -8,6 +8,19 @@ return [
 
     'version' => env('MONITOR_VERSION') ?: 'dev',
 
+    'setup' => [
+        'code' => env('MONITOR_SETUP_CODE'),
+    ],
+
+    'hints' => [
+        'timezone' => env('MONITOR_HINT_TIMEZONE'),
+        'locale' => env('MONITOR_HINT_LOCALE'),
+        'hostname' => env('MONITOR_HINT_HOSTNAME'),
+        'domain' => env('MONITOR_HINT_DOMAIN'),
+        'engine' => env('MONITOR_HINT_ENGINE'),
+        'repository' => env('MONITOR_HINT_REPOSITORY'),
+    ],
+
     'updates' => [
         'is_automatic' => false,
         'starts_at' => '03:00',

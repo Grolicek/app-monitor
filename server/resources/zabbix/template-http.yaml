@@ -7,7 +7,7 @@ zabbix_export:
     - uuid: 'da15522ec3f34665ac35b55a079aa487'
       template: 'Monitored applications by HTTP'
       name: 'Monitored applications by HTTP'
-      description: 'Reads the summary of the application monitor. The guide is in docs/zabbix.md of its repository.'
+      description: 'Reads the summary of the application monitor. It needs the address and the token of an export in the macros {$MONITOR.URL} and {$MONITOR.TOKEN}.'
       groups:
         - name: 'Templates/Applications'
       items:

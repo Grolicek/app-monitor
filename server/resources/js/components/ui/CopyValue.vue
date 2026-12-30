@@ -9,6 +9,7 @@ const { t } = useText();
 const id = useId();
 const field = ref<HTMLInputElement | HTMLTextAreaElement>();
 const isMultiline = computed(() => props.value.includes('\n'));
+const growsWithContent = globalThis.CSS?.supports?.('field-sizing', 'content') ?? false;
 const isCopied = ref(false);
 
 async function copy(): Promise<void> {
@@ -37,8 +38,8 @@ async function copy(): Promise<void> {
                 ref="field"
                 :value="value"
                 readonly
-                :rows="value.split('\n').length"
-                class="min-w-0 flex-1 resize-none rounded-md bg-transparent px-3 py-2.5 font-mono text-sm break-all"
+                :rows="growsWithContent ? undefined : value.split('\n').length"
+                class="field-sizing-content min-w-0 flex-1 resize-none rounded-md bg-transparent px-3 py-2.5 font-mono text-sm break-all"
                 @focus="field?.select()"
             />
             <button
