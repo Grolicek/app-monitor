@@ -5,7 +5,8 @@ import type { ProblemSummary, ReleaseMark } from '@/api/types';
 import StatusGlyph from '@/components/ui/StatusGlyph.vue';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
-import { markOf } from '@/lib/problems';
+import { runsOf } from '@/lib/marks';
+import { markOf, worstMark } from '@/lib/problems';
 import ReleaseFlag from './ReleaseFlag.vue';
 
 export type StripEvent = { position: number; at: string } & (
@@ -26,7 +27,12 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 const problems = computed(() => props.events.flatMap((event) => event.problem ?? []));
 const releases = computed(() => props.events.filter((event) => event.release !== undefined).length);
-const worst = computed(() => problems.value.find((problem) => problem.severity === 'critical') ?? problems.value[0]);
+const runs = computed(() =>
+    runsOf(props.events).map(({ isRelease, marks }) => ({
+        amount: marks.length,
+        worst: isRelease ? null : worstMark(marks.flatMap((event) => event.problem ?? [])),
+    })),
+);
 const period = computed(() => {
     const [from, to] = [props.events[0], props.events.at(-1)].map((event) => format.value.clock(event?.at ?? ''));
 
@@ -98,18 +104,15 @@ onBeforeUnmount(() => clearTimeout(timer));
                 @pointerenter="point"
                 @pointerleave="leave"
             >
-                <template v-if="worst">
-                    <StatusGlyph :status="markOf(worst)" :size="14" />
+                <template v-for="({ amount, worst }, index) in runs" :key="index">
+                    <StatusGlyph v-if="worst" :status="worst" :size="14" />
+                    <ReleaseFlag v-else :is-on-line="events.length === 1" />
                     <span
-                        v-if="problems.length > 1"
-                        :class="worst.severity === 'critical' ? 'text-critical' : 'text-ink'"
+                        v-if="amount > 1"
+                        :class="worst === 'critical' ? 'text-critical' : worst ? 'text-ink' : 'text-ink-2'"
                     >
-                        {{ format.number(problems.length) }}
+                        {{ format.number(amount) }}
                     </span>
-                </template>
-                <template v-if="releases > 0">
-                    <ReleaseFlag :is-on-line="events.length === 1" />
-                    <span v-if="releases > 1" class="text-ink-2">{{ format.number(releases) }}</span>
                 </template>
             </button>
         </PopoverTrigger>

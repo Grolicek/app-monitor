@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { groupMarks } from '@/lib/marks';
+import { groupMarks, runsOf } from '@/lib/marks';
+import { worstMark } from '@/lib/problems';
 
 const at = (...positions: number[]) => positions.map((position) => ({ position }));
 const sizeOf = (marks: unknown[]): number => (marks.length === 1 ? 20 : 40);
@@ -39,5 +40,34 @@ describe('marks on a strip', () => {
         const ends = crowded.map((group) => [group.x - group.size / 2, group.x + group.size / 2] as const);
         expect(ends.every(([start], index) => index === 0 || start > (ends[index - 1]?.[1] ?? 0))).toBe(true);
         expect(crowded.reduce((total, group) => total + group.marks.length, 0)).toBe(60);
+    });
+});
+
+describe('the parts of joined marks', () => {
+    const partsOf = (order: string) =>
+        runsOf([...order].map((kind) => (kind === 'r' ? { release: {} } : {}))).map(
+            ({ isRelease, marks }) => `${isRelease ? 'r' : 'p'}${marks.length}`,
+        );
+
+    it('show what came before a release and what after it', () => {
+        expect(partsOf('rpp')).toEqual(['r1', 'p2']);
+        expect(partsOf('pprp')).toEqual(['p2', 'r1', 'p1']);
+        expect(partsOf('prrpp')).toEqual(['p1', 'r2', 'p2']);
+        expect(partsOf('ppp')).toEqual(['p3']);
+    });
+
+    it('stay few when kinds change often', () => {
+        expect(partsOf('rprp')).toEqual(['r1', 'p1', 'r1', 'p1']);
+        expect(partsOf('ppprprp')).toEqual(['p3', 'r2', 'p2']);
+        expect(partsOf('rprprp')).toEqual(['r3', 'p3']);
+    });
+
+    it('take the look of the worst open problem', () => {
+        const problem = { severity: 'warning', state: 'open', kind: 'exception' } as const;
+        const solved = { ...problem, severity: 'critical', state: 'resolved' } as const;
+
+        expect(worstMark([problem, { ...problem, severity: 'critical' }])).toBe('critical');
+        expect(worstMark([solved, problem])).toBe('warning');
+        expect(worstMark([])).toBeNull();
     });
 });

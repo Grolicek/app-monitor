@@ -5,7 +5,45 @@ export interface MarkGroup<T> {
     size: number;
 }
 
+export interface MarkRun<T> {
+    isRelease: boolean;
+    marks: T[];
+}
+
 const GAP = 3;
+const MOST_RUNS = 4;
+
+/**
+ * Splits joined marks into neighbours of one kind, so a reader sees what came before a release and what after it. Too
+ * many changes of kind end as three parts, split at the first release.
+ */
+export function runsOf<T extends { release?: unknown }>(marks: T[]): MarkRun<T>[] {
+    const runs: MarkRun<T>[] = [];
+
+    for (const mark of marks) {
+        const isRelease = mark.release !== undefined;
+        const last = runs.at(-1);
+
+        if (last?.isRelease === isRelease) {
+            last.marks.push(mark);
+        } else {
+            runs.push({ isRelease, marks: [mark] });
+        }
+    }
+
+    return runs.length > MOST_RUNS ? aroundFirstRelease(marks) : runs;
+}
+
+function aroundFirstRelease<T extends { release?: unknown }>(marks: T[]): MarkRun<T>[] {
+    const first = marks.findIndex((mark) => mark.release !== undefined);
+    const isProblem = (mark: T): boolean => mark.release === undefined;
+
+    return [
+        { isRelease: false, marks: marks.slice(0, first) },
+        { isRelease: true, marks: marks.filter((mark) => !isProblem(mark)) },
+        { isRelease: false, marks: marks.slice(first).filter(isProblem) },
+    ].filter((run) => run.marks.length > 0);
+}
 
 /** Joins marks that would touch each other. Joined marks need more room, so a group can reach the next one. */
 export function groupMarks<T extends { position: number }>(

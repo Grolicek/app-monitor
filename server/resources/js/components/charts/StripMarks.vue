@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import type { ProblemSummary, ReleaseMark } from '@/api/types';
 import { useWidth } from '@/composables/useWidth';
-import { groupMarks } from '@/lib/marks';
+import { groupMarks, runsOf } from '@/lib/marks';
 import { positionOf, round } from '@/lib/strip';
 import StripMark, { type StripEvent } from './StripMark.vue';
 
@@ -19,8 +19,8 @@ const lane = ref<HTMLElement>();
 const width = useWidth(lane, 600);
 
 const events = computed(() => [
-    ...props.problems.flatMap((problem): StripEvent[] => placed(problem.openedAt, { problem })),
     ...props.releases.flatMap((release): StripEvent[] => placed(release.deployedAt, { release })),
+    ...props.problems.flatMap((problem): StripEvent[] => placed(problem.openedAt, { problem })),
 ]);
 const groups = computed(() =>
     groupMarks(events.value, width.value, sizeOf).map((group) => {
@@ -40,17 +40,17 @@ function placed<T extends object>(at: string, event: T): (T & { position: number
 }
 
 function partOf(sign: number, amount: number): number {
-    if (amount === 0) {
-        return 0;
-    }
-
     return BETWEEN + sign + (amount === 1 ? 0 : BETWEEN + DIGIT * String(amount).length);
 }
 
 function sizeOf(group: StripEvent[]): number {
-    const releases = group.filter((event) => event.release !== undefined).length;
+    if (group.length === 1) {
+        return SINGLE;
+    }
 
-    return group.length === 1 ? SINGLE : PADDING + partOf(GLYPH, group.length - releases) + partOf(FLAG, releases);
+    return runsOf(group)
+        .map(({ isRelease, marks }) => partOf(isRelease ? FLAG : GLYPH, marks.length))
+        .reduce((total, part) => total + part, PADDING);
 }
 </script>
 
