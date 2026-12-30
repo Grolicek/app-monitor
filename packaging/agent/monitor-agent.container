@@ -1,0 +1,40 @@
+[Unit]
+Description=Monitor agent
+Wants=network-online.target
+Requires=monitor-agent.socket
+After=network-online.target monitor-agent.socket
+
+[Container]
+Image=@IMAGES@-agent:@CHANNEL@
+AutoUpdate=registry
+ContainerName=monitor-agent
+Network=host
+EnvironmentFile=%h/.config/monitor/agent.env
+Environment=MONITOR_HOST=%H
+Environment=MONITOR_STATE_FOLDER=/state
+Secret=monitor-agent-token,type=env,target=MONITOR_TOKEN
+Volume=monitor-agent-state:/state:U
+ReadOnly=true
+ReadOnlyTmpfs=false
+DropCapability=all
+NoNewPrivileges=true
+PidsLimit=32
+PodmanArgs=--memory=64m
+HealthCmd=["/monitor-agent", "status"]
+HealthInterval=30s
+HealthTimeout=5s
+HealthStartPeriod=5s
+HealthStartupCmd=["/monitor-agent", "status"]
+HealthStartupInterval=1s
+HealthStartupRetries=30
+HealthOnFailure=kill
+Notify=healthy
+StopTimeout=10
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=60
+
+[Install]
+WantedBy=default.target

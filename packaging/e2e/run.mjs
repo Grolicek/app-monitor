@@ -56,7 +56,9 @@ async function prove(installation) {
     await requiredStep('The first owner is set up once', async () => {
         const session = await browser.expect('GET', '/api/v1/session');
         assert(session.setupRequired, 'The setup was not offered');
-        await browser.expect('POST', '/api/v1/setup', { ...OWNER, password_confirmation: OWNER.password });
+        const withoutCode = await browser.request('POST', '/api/v1/setup', { ...OWNER, password_confirmation: OWNER.password });
+        assert(withoutCode.status === 403, `A setup without the code answered ${withoutCode.status}`);
+        await browser.createOwner(OWNER, installation.setupCode);
         const signedIn = await browser.expect('GET', '/api/v1/session');
         workspace = `/api/v1/workspaces/${signedIn.workspaces[0].slug}`;
         const stranger = new Browser(await installation.webUrl());

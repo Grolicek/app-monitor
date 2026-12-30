@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,6 +54,14 @@ jobs:
           container="$(docker create "monitor-agent:${VERSION}")"
           docker cp "${container}:/monitor-agent" "build/monitor-agent-${VERSION}-linux-amd64"
           docker rm "${container}"
+      - name: Put the host files together
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          DOWNLOAD: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}
+        run: |
+          bash packaging/setup/assemble.sh "${VERSION}" "ghcr.io/${GITHUB_REPOSITORY,,}" "${DOWNLOAD}" release
+          cp "build/monitor-agent-${VERSION}-linux-amd64" release/
+          (cd release && sha256sum -- * > SHA256SUMS)
       - name: Save the images and write the checksums
         env:
           VERSION: ${{ steps.release.outputs.version }}
@@ -85,3 +93,14 @@ jobs:
             done
           done
           docker logout ghcr.io
+      - name: Create the release
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          options=(--verify-tag --title "${VERSION}")
+          if [[ "${VERSION}" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          node -p 'require("./release.json").notes' > notes.md
+          gh release create "${GITHUB_REF_NAME}" "${options[@]}" --notes-file notes.md release/*

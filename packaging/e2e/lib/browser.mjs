@@ -35,6 +35,16 @@ export class Browser {
         return answer.body?.data ?? answer.body;
     }
 
+    async createOwner(owner, code) {
+        const { body } = await this.request('GET', '/api/v1/setup');
+
+        if (body?.needsCode ?? body?.data?.needsCode) {
+            await this.expect('POST', '/api/v1/setup/code', { code });
+        }
+
+        return this.expect('POST', '/api/v1/setup', { ...owner, password_confirmation: owner.password });
+    }
+
     cookie(name) {
         return this.#cookies.get(name);
     }

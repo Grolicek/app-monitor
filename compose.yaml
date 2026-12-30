@@ -7,12 +7,12 @@ x-server: &server
     dockerfile: Containerfile
   env_file: .env
   environment: &server-environment
-    APP_KEY: ${APP_KEY:?Create one with the command in docs/install.md}
+    APP_KEY: ${APP_KEY:?It is missing in .env. Run monitor-setup install on this host, it creates the key}
     DB_HOST: database
     MONITOR_LIVE_HUB: ${MONITOR_LIVE_HUB-http://web:8082/.well-known/mercure}
     DB_DATABASE: monitor
     DB_USERNAME: monitor
-    DB_PASSWORD: ${DB_PASSWORD:?Set a password for the database}
+    DB_PASSWORD: ${DB_PASSWORD:?It is missing in .env. Run monitor-setup install on this host, it creates the password}
   depends_on:
     database:
       condition: service_healthy
@@ -31,7 +31,7 @@ services:
     environment:
       POSTGRES_DB: monitor
       POSTGRES_USER: monitor
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a password for the database}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?It is missing in .env. Run monitor-setup install on this host, it creates the password}
     volumes:
       - database:/var/lib/postgresql
     healthcheck:

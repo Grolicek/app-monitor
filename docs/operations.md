@@ -17,6 +17,10 @@ An owner sees one notice at the top of every page while one of these is true.
 
 The notice needs somebody who looks at it. The next sections cover the time when nobody does.
 
+## The host
+
+`monitor-setup status` shows whether each part runs and ends with status 1 when one does not. `monitor-setup install` starts what stands still and changes nothing else.
+
 ## A way back in
 
 These commands work without the interface. They help when a wrong value of a directory, of mail or of the sign in locks people out.
@@ -64,7 +68,7 @@ A request that carries a header such as `X-Forwarded-For` counts as foreign even
 
 ## Updates
 
-The page Updates under System shows the version, the one on offer and the last runs. It needs the updater of [the installation guide](install.md#update). While the updater has not asked for 5 minutes, the page says so and offers nothing.
+The page Updates under System shows the version, the one on offer and the last runs. It needs the updater, which `monitor-setup change --updater on` turns on. While the updater has not asked for 5 minutes, the page says so and offers nothing.
 
 A look for a new version already pulls the image, so an installation later starts quickly.
 

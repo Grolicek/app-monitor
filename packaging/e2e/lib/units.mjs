@@ -19,6 +19,7 @@ export class UnitInstallation {
     port = LOWEST_PORT + (randomBytes(2).readUInt16BE() % PORTS);
     registryPort = this.port + PORTS;
     agentPort = this.port + 2 * PORTS;
+    setupCode = randomBytes(32).toString('base64url');
     home = '';
 
     get folder() {
@@ -60,7 +61,7 @@ export class UnitInstallation {
             [`units/${this.name}-updater.timer`]: read('updater/monitor-updater.timer'),
             [`units/${this.name}-web.socket`]: units[`quadlet/${this.name}-web.socket`],
             'bin/monitor-updater': read('updater/monitor-updater'),
-            'server.env': `APP_URL=${this.url}\nMAIL_MAILER=log\nMONITOR_INGEST_REQUESTS_PER_MINUTE=6000\n`,
+            'server.env': `APP_URL=${this.url}\nMAIL_MAILER=log\nMONITOR_SETUP_CODE=${this.setupCode}\nMONITOR_INGEST_REQUESTS_PER_MINUTE=6000\n`,
             'registries.conf': `[[registry]]\nlocation = "127.0.0.1:${this.registryPort}"\ninsecure = true\n`,
             'updater.env': `ENGINE=quadlet\nNAME=${this.name}\nIMAGE=${this.repository}:stable\nPORT=${this.port}\nBACKUP_FOLDER=${this.folder}/backups\nSTATE_FOLDER=${this.folder}/state\n`,
         });

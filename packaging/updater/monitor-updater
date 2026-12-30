@@ -71,7 +71,7 @@ read_values() {
 }
 
 read_config() {
-    [[ -r "$config_file" ]] || stop_with "The settings $config_file are missing. docs/install.md shows them."
+    [[ -r "$config_file" ]] || stop_with "The settings $config_file are missing. Run monitor-setup install, it writes them."
     read_values "$config_file" 'ENGINE NAME IMAGE PORT BACKUP_FOLDER STATE_FOLDER COMPOSE_FOLDER KEEPS_BACKUPS'
 
     [[ "$ENGINE" == quadlet || "$ENGINE" == compose ]] || stop_with 'ENGINE has to be quadlet or compose.'

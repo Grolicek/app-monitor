@@ -5,7 +5,7 @@ readonly library=/usr/local/lib/monitor
 
 require_key() {
     if [[ -z "${APP_KEY:-}" ]]; then
-        echo "APP_KEY is missing. docs/install.md tells how to create one. Keep it with your backups." >&2
+        echo "APP_KEY is missing. Run monitor-setup install on the host. It creates the key, or says how to bring back the one that belongs to the data." >&2
         exit 78
     fi
 }
@@ -31,7 +31,7 @@ choose_entrance() {
     elif [[ "$LISTEN_FDS" -ge 2 ]]; then
         export MONITOR_ENTRANCE=socket-domain
     else
-        echo "MONITOR_DOMAIN needs a second ListenStream in monitor-web.socket. docs/install.md shows it." >&2
+        echo "MONITOR_DOMAIN needs a second address for HTTPS. Run monitor-setup change --reach domain on the host, it opens both." >&2
         exit 78
     fi
 }

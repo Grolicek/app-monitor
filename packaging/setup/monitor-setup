@@ -1,0 +1,2620 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2317,SC2329
+set -euo pipefail
+
+readonly spoken_language="${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"
+export LC_ALL=C.UTF-8
+umask 077
+
+readonly setup_version='@VERSION@'
+readonly images_address='@IMAGES@'
+readonly release_channel='@CHANNEL@'
+
+readonly config_folder="$HOME/.config/monitor"
+readonly data_folder="$HOME/.local/share/monitor"
+readonly state_folder="$HOME/.local/state/monitor-setup"
+readonly program_folder="$HOME/.local/bin"
+readonly installed_files="$data_folder/setup"
+readonly unit_folder="$HOME/.config/systemd/user"
+readonly quadlet_root="$HOME/.config/containers/systemd"
+readonly record_file="$config_folder/setup.env"
+readonly updater_config="$config_folder/updater.env"
+readonly agent_config="$config_folder/agent.env"
+readonly answers_file="$state_folder/answers"
+readonly open_file="$state_folder/open"
+readonly former_folder="$state_folder/former"
+
+readonly server_image=localhost/monitor-server:current
+readonly image_bytes=2500000000
+readonly wanted_memory_kilobytes=700000
+readonly start_seconds=180
+readonly restarts_allowed=4
+readonly settle_seconds=5
+readonly lock_seconds=60
+readonly agent_port=2407
+readonly server_users=10002
+readonly agent_users=65533
+readonly longest_message=300
+
+readonly host_pattern='^([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:]+\])$'
+readonly address_pattern='^https?://([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:[0-9]{1,5})?$'
+readonly listen_pattern='^(([0-9.]+|\[[0-9A-Fa-f:]+\]):)?([0-9]{1,5})$'
+readonly proxy_pattern='^(here|[0-9A-Fa-f.:/,]+)$'
+readonly link_pattern='^https?://[]A-Za-z0-9._:/[-]+/setup#code=[A-Za-z0-9_-]{16,200}$'
+readonly token_pattern='^[A-Za-z0-9_|.-]{16,200}$'
+readonly version_pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
+readonly answer_keys='REACH ADDRESS DOMAIN HTTP HTTPS PROXIES UPDATER AGENT'
+
+COMMAND='' YES=no DRY=no ERASE=no HAS_OPTIONS=no HAS_TERMINAL=no HAS_PROBLEM=no
+WANT_REACH='' WANT_ADDRESS='' WANT_PORT='' WANT_HTTPS_PORT='' WANT_PROXY='' WANT_UPDATER='' WANT_AGENT='' WANT_ENGINE='' TOKEN_FILE=''
+ENGINE='' FOLDER='' VERSION='' STATE='' HTTP='' HTTPS=''
+REACH='' ADDRESS='' DOMAIN='' PROXIES='' UPDATER='' AGENT=off AGENT_TOKEN='' HAS_AGENT_TOKEN=no
+FOUND=nothing SETTINGS='' KNOWN_REACH='' FORMER_HTTP='' FORMER_HTTPS=''
+HOST_ADDRESS='' HOST_NAME='' HOST_DOMAIN='' HOST_ZONE='' HOST_LANGUAGE=''
+STAGE='' REASON='' ANSWER='' IS_SWITCHING=no HAS_LOADED=no
+BOLD='' DIM='' RED='' GREEN='' PLAIN=''
+declare -a TARGETS=() MODES=() GROUPS_OF=() CHANGES=() DROPPED=() DROPPED_GROUPS=() NOTES=()
+declare -A TOUCHED=()
+
+say() {
+    printf '%s\n' "$*"
+}
+
+title() {
+    printf '\n%s%s%s\n' "$BOLD" "$*" "$PLAIN"
+}
+
+fact() {
+    printf '  %s%-12s%s %s\n' "$DIM" "$1" "$PLAIN" "$2"
+}
+
+fail() {
+    REASON="$*"
+
+    return 1
+}
+
+stop_with() {
+    printf '%s%s%s\n' "$RED" "$*" "$PLAIN" >&2
+    exit 1
+}
+
+note() {
+    NOTES+=("$*")
+}
+
+choose_colours() {
+    if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
+        BOLD=$'\e[1m' DIM=$'\e[2m' RED=$'\e[31m' GREEN=$'\e[32m' PLAIN=$'\e[0m'
+    fi
+}
+
+usage() {
+    cat <<'TEXT'
+Usage: monitor-setup <command> [options]
+
+  install   Install the monitor, or check and finish an installation
+  change    Change the address, the port, the updater or the agent
+  status    Show how the monitor is installed and whether it works
+  link      Print the link that opens the setup in the browser
+  remove    Remove the monitor and keep its data
+  version   Print the version of this program
+
+Options for install and change
+  --reach host|network|domain|proxy   Who reaches the monitor and how
+  --address ADDRESS                   Name, domain or public address in the browser
+  --port PORT                         Port for HTTP
+  --https-port PORT                   Port for HTTPS, only with a domain
+  --proxy ADDRESS                     Address of a proxy on another host, or here
+  --updater on|off                    Install updates from the browser
+  --agent on|off                      Pass on records of applications on this host
+  --agent-token-file FILE             File with the token of the agent, - reads the input
+  --engine quadlet|compose            Podman with systemd, or Docker Compose
+
+Options for remove
+  --data                              Delete the data, the keys and the backups as well
+
+Options for all
+  --yes                               Take the shown answers and ask nothing
+  --dry-run                           Show what would happen and change nothing
+TEXT
+}
+
+plain() {
+    printf '%s' "$1" | tr '\n\r\t' '   ' | tr -cd '[:print:]' | cut -c "1-$longest_message"
+}
+
+# arithmetic runs hidden commands
+whole_number() {
+    if [[ "$1" =~ ^(0|[1-9][0-9]{0,17})$ ]]; then
+        say "$1"
+    else
+        return 1
+    fi
+}
+
+is_port() {
+    whole_number "$1" >/dev/null && (( $1 >= 1 && $1 <= 65535 ))
+}
+
+is_switch() {
+    [[ "$1" == on || "$1" == off ]]
+}
+
+port_of() {
+    say "${1##*:}"
+}
+
+delete_file() {
+    local path="${1:?}"
+
+    if [[ "$path" == *..* || ( "$path" != "$HOME"/?*/?* && "$path" != "${FOLDER:?}"/?* ) ]]; then
+        stop_with "The file $path does not belong to the monitor and stays."
+    fi
+
+    rm -f -- "${path:?}"
+}
+
+delete_own_folder() {
+    local path="${1:?}"
+
+    case "$path" in
+        *..*) return 1 ;;
+        "$state_folder"/?* | "$installed_files" | "$installed_files".* | "$data_folder/before-setup") rm -rf -- "${path:?}" ;;
+        *) return 1 ;;
+    esac
+}
+
+own_command() {
+    if [[ "$(command -v monitor-setup || true)" == "$program_folder/monitor-setup" ]]; then
+        say monitor-setup
+    else
+        say "$program_folder/monitor-setup"
+    fi
+}
+
+read_options() {
+    COMMAND="${1:-help}"
+    shift || true
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --yes) YES=yes ;;
+            --dry-run) DRY=yes ;;
+            --data) ERASE=yes ;;
+            --help) COMMAND=help ;;
+            --updater | --agent)
+                if [[ -z "${2:-}" || "$2" == --* ]]; then
+                    take_option "$1" on
+                else
+                    take_option "$1" "$2"
+                    shift
+                fi
+                ;;
+            --reach | --address | --port | --https-port | --proxy | --agent-token-file | --engine)
+                [[ -n "${2:-}" ]] || stop_with "The option $1 needs a value. $(own_command) help lists the values."
+                take_option "$1" "$2"
+                shift
+                ;;
+            *) stop_with "The option $(plain "$1") is unknown. $(own_command) help lists all of them." ;;
+        esac
+
+        shift
+    done
+}
+
+take_option() {
+    if [[ "$1" != --engine ]]; then
+        HAS_OPTIONS=yes
+    fi
+
+    case "$1" in
+        --reach)
+            [[ "$2" =~ ^(host|network|domain|proxy)$ ]] || stop_with 'The option --reach takes host, network, domain or proxy.'
+            WANT_REACH="$2"
+            ;;
+        --address) WANT_ADDRESS="${2%/}" ;;
+        --port)
+            is_port "$2" || stop_with 'The option --port takes a number from 1 to 65535.'
+            WANT_PORT="$2"
+            ;;
+        --https-port)
+            is_port "$2" || stop_with 'The option --https-port takes a number from 1 to 65535.'
+            WANT_HTTPS_PORT="$2"
+            ;;
+        --proxy)
+            [[ "$2" =~ $proxy_pattern ]] || stop_with 'The option --proxy takes an address such as 192.0.2.20, or here.'
+            WANT_PROXY="$2"
+            ;;
+        --updater)
+            is_switch "$2" || stop_with 'The option --updater takes on or off.'
+            WANT_UPDATER="$2"
+            ;;
+        --agent)
+            is_switch "$2" || stop_with 'The option --agent takes on or off.'
+            WANT_AGENT="$2"
+            ;;
+        --agent-token-file)
+            TOKEN_FILE="$2"
+            WANT_AGENT="${WANT_AGENT:-on}"
+            ;;
+        --engine)
+            [[ "$2" == quadlet || "$2" == compose ]] || stop_with 'The option --engine takes quadlet or compose.'
+            WANT_ENGINE="$2"
+            ;;
+    esac
+}
+
+open_terminal() {
+    if [[ "$YES" == no ]] && (: <> /dev/tty) 2>/dev/null; then
+        exec 3<> /dev/tty
+        HAS_TERMINAL=yes
+    fi
+}
+
+asks_questions() {
+    [[ "$HAS_TERMINAL" == yes && "$HAS_OPTIONS" == no ]]
+}
+
+prompt() {
+    local text="$1" default="$2"
+    printf '%s' "$text" >&3
+
+    if [[ -n "$default" ]]; then
+        printf ' %s[%s]%s' "$DIM" "$default" "$PLAIN" >&3
+    fi
+
+    printf ' ' >&3
+    read -r ANSWER <&3 || stop_with 'The questions were left. Nothing was changed.'
+    ANSWER="${ANSWER:-$default}"
+}
+
+prompt_switch() {
+    local text="$1" default=y
+
+    if [[ "$2" != on ]]; then
+        default=n
+    fi
+
+    while true; do
+        prompt "$text" "$default"
+
+        case "${ANSWER,,}" in
+            y | yes)
+                ANSWER=on
+                return
+                ;;
+            n | no)
+                ANSWER=off
+                return
+                ;;
+        esac
+
+        say '  Answer y or n.' >&3
+    done
+}
+
+prompt_text() {
+    local text="$1" default="$2" pattern="$3" hint="$4"
+
+    while true; do
+        prompt "$text" "$default"
+
+        if [[ "$ANSWER" =~ $pattern ]]; then
+            return
+        fi
+
+        say "  $hint" >&3
+    done
+}
+
+confirm() {
+    if [[ "$YES" == yes ]]; then
+        return 0
+    fi
+
+    [[ "$HAS_TERMINAL" == yes ]] || stop_with 'There is no terminal to ask. Add --yes to accept what is shown above. Nothing was changed.'
+    prompt_switch "$1" "$2"
+    [[ "$ANSWER" == on ]]
+}
+
+read_value() {
+    local file="$1" key="$2" line value=''
+    [[ -r "$file" ]] || return 0
+
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ "$line" == "$key="* ]]; then
+            value="${line#*=}"
+        fi
+    done < "$file"
+
+    value="${value%$'\r'}"
+
+    if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then
+        value="${BASH_REMATCH[1]}"
+    fi
+
+    printf '%s' "$value"
+}
+
+write_value() {
+    local file="$1" key="$2" value="$3" line is_written=no
+    local -a lines=()
+    mapfile -t lines < "$file"
+
+    for line in "${lines[@]}"; do
+        if [[ "$line" != "$key="* ]]; then
+            printf '%s\n' "$line"
+        elif [[ "$is_written" == no && -n "$value" ]]; then
+            printf '%s=%s\n' "$key" "$value"
+            is_written=yes
+        fi
+    done > "$file"
+
+    if [[ "$is_written" == no && -n "$value" ]]; then
+        printf '%s=%s\n' "$key" "$value" >> "$file"
+    fi
+}
+
+write_missing_value() {
+    if [[ -z "$(read_value "$1" "$2")" ]]; then
+        write_value "$1" "$2" "$3"
+    fi
+}
+
+random_text() {
+    head -c "$1" /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'
+}
+
+uses_quadlet() {
+    [[ "$ENGINE" == quadlet ]]
+}
+
+# children must not lock
+engine() {
+    if uses_quadlet; then
+        podman "$@" 9>&-
+    else
+        docker "$@" 9>&-
+    fi
+}
+
+compose() {
+    docker compose --project-directory "$FOLDER" "$@" 9>&-
+}
+
+units() {
+    systemctl --user "$@" 9>&-
+}
+
+has_user_systemd() {
+    command -v systemctl >/dev/null && units show-environment >/dev/null 2>&1
+}
+
+prepare_environment() {
+    unset APP_KEY APP_URL DB_PASSWORD COMPOSE_PROFILES COMPOSE_PROJECT_NAME COMPOSE_FILE "${!MONITOR_@}"
+
+    if [[ -z "${XDG_RUNTIME_DIR:-}" && -d "/run/user/$UID" ]]; then
+        export XDG_RUNTIME_DIR="/run/user/$UID"
+    fi
+}
+
+container_of() {
+    if uses_quadlet; then
+        say "monitor-$1"
+    else
+        compose --profile agent ps --all --quiet "$1" 2>/dev/null | head -n 1
+    fi
+}
+
+read_container() {
+    local container
+    container="$(container_of "$1" || true)"
+    [[ -n "$container" ]] && engine container inspect --format "$2" "$container" 2>/dev/null
+}
+
+is_running() {
+    [[ "$(read_container "$1" '{{.State.Running}}' || true)" == true ]]
+}
+
+has_image() {
+    engine image inspect "$1" >/dev/null 2>&1
+}
+
+image_version() {
+    local version
+    version="$(engine image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null || true)"
+
+    if [[ "$version" =~ ^[A-Za-z0-9._-]{1,40}$ ]]; then
+        say "$version"
+    else
+        say unknown
+    fi
+}
+
+is_newer() {
+    [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort --version-sort | tail -n 1)" == "$1" ]]
+}
+
+volume_name() {
+    if uses_quadlet; then
+        say "monitor-$1"
+    else
+        say "monitor_$1"
+    fi
+}
+
+has_volume() {
+    engine volume inspect "$(volume_name "$1")" >/dev/null 2>&1
+}
+
+has_secret() {
+    podman secret inspect "$1" >/dev/null 2>&1
+}
+
+podman_major() {
+    local version
+    version="$(podman version --format '{{.Client.Version}}' 2>/dev/null || true)"
+    whole_number "${version%%.*}" || say 0
+}
+
+has_podman() {
+    command -v podman >/dev/null && (( $(podman_major) >= 5 ))
+}
+
+has_compose() {
+    command -v docker >/dev/null && docker compose version >/dev/null 2>&1
+}
+
+system_name() {
+    # shellcheck source=/dev/null
+    (. /etc/os-release && printf '%s %s' "${ID:-}" "${ID_LIKE:-}") 2>/dev/null || true
+}
+
+stop_without_engine() {
+    local install='curl -fsSL https://get.docker.com | sudo sh' user answer
+    user="$(id -un)"
+
+    if has_podman && [[ "$WANT_ENGINE$ENGINE" != *compose* ]]; then
+        say "Podman is here, but this shell has no systemd session of the user $user. It happens after su or sudo."
+        say 'Turn the session on, open it and run the same command there:'
+        say "  sudo loginctl enable-linger $user"
+        say "  sudo machinectl shell $user@"
+        exit 1
+    fi
+
+    if command -v podman >/dev/null && ! answer="$(podman version 2>&1 >/dev/null)"; then
+        say "Podman is here, but it does not work for the user $user. Repair it and run the same command again. It says:"
+        say "  $(plain "$(tail -n 1 <<< "$answer")")"
+        exit 1
+    fi
+
+    case " $(system_name) " in
+        *' fedora '* | *' rhel '*) install='sudo dnf install --assumeyes podman' ;;
+        *' arch '*) install='sudo pacman -S podman' ;;
+    esac
+
+    if [[ "$WANT_ENGINE$ENGINE" == *compose* ]]; then
+        install='curl -fsSL https://get.docker.com | sudo sh'
+    fi
+
+    say 'The monitor runs in containers. It needs Podman from version 5 on, or Docker with Compose, and this host has neither.'
+    say 'Install one and run the same command again:'
+    say "  $install"
+    exit 1
+}
+
+choose_engine() {
+    if [[ -n "$ENGINE" ]]; then
+        if [[ -n "$WANT_ENGINE" && "$WANT_ENGINE" != "$ENGINE" ]]; then
+            stop_with "This installation runs with $ENGINE and keeps its data there. Leave the option --engine out. Nothing was changed."
+        fi
+    elif [[ -n "$WANT_ENGINE" ]]; then
+        ENGINE="$WANT_ENGINE"
+    elif (( UID != 0 )) && has_podman && has_user_systemd; then
+        ENGINE=quadlet
+    elif has_compose; then
+        ENGINE=compose
+    elif (( UID == 0 )) && has_podman; then
+        ENGINE=quadlet
+    else
+        stop_without_engine >&2
+    fi
+
+    check_engine
+}
+
+check_engine() {
+    if uses_quadlet; then
+        if (( UID == 0 )); then
+            stop_with 'With Podman the monitor runs without root. Sign in as an ordinary user and run the same command again.'
+        fi
+
+        if ! has_podman || ! has_user_systemd; then
+            stop_without_engine >&2
+        fi
+
+        return
+    fi
+
+    if ! has_compose; then
+        stop_without_engine >&2
+    fi
+
+    if ! docker ps >/dev/null 2>&1; then
+        say 'Docker does not answer this user. Start it, give this user the right to use it, sign in again and run the same command:' >&2
+        say '  sudo systemctl enable --now docker' >&2
+        say "  sudo usermod --append --groups docker $(id -un)" >&2
+        exit 1
+    fi
+}
+
+check_user_range() {
+    local size total=0 needed="$server_users"
+    uses_quadlet || return 0
+
+    if [[ "$AGENT" == on ]]; then
+        needed="$agent_users"
+    fi
+
+    while read -r size; do
+        if size="$(whole_number "$size")"; then
+            total=$(( total + size ))
+        fi
+    done < <(engine info --format '{{range .Host.IDMappings.UIDMap}}{{println .Size}}{{end}}' 2>/dev/null)
+
+    if (( total < needed )); then
+        say "Podman has too few users for $(id -un), so it cannot unpack the images. Nothing was changed. Add one and run the same command again:" >&2
+        say "  sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $(id -un)" >&2
+        say '  podman system migrate' >&2
+        exit 1
+    fi
+}
+
+read_record() {
+    local value
+    value="$(read_value "$record_file" ENGINE)"
+
+    if [[ "$value" == quadlet || "$value" == compose ]]; then
+        ENGINE="$value"
+        FOLDER="$(read_value "$record_file" FOLDER)"
+        VERSION="$(read_value "$record_file" VERSION)"
+        STATE="$(read_value "$record_file" STATE)"
+        HTTP="$(read_value "$record_file" HTTP)"
+        HTTPS="$(read_value "$record_file" HTTPS)"
+        [[ "$FOLDER" == /?*/?* ]] || FOLDER=''
+        [[ "$VERSION" =~ $version_pattern ]] || VERSION=''
+    fi
+}
+
+find_unit_folder() {
+    local found
+    [[ -d "$quadlet_root" ]] || return 1
+    found="$(find -L "$quadlet_root" -maxdepth 3 -name monitor-web.container -print -quit 2>/dev/null)"
+    [[ -n "$found" ]] && dirname "$found"
+}
+
+find_compose_folder() {
+    local container folder
+    has_compose || return 1
+    container="$(docker ps --all --quiet --filter label=com.docker.compose.project=monitor --filter label=com.docker.compose.service=web 2>/dev/null | head -n 1)"
+    [[ -n "$container" ]] || return 1
+    folder="$(docker container inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$container" 2>/dev/null)"
+    [[ "$folder" == /?*/?* && -f "$folder/.env" ]] && say "$folder"
+}
+
+find_installation() {
+    read_record
+
+    if [[ -e "$open_file" ]]; then
+        FOUND=unfinished
+    elif [[ "$STATE" == installed ]]; then
+        FOUND=installed
+    elif [[ -n "$ENGINE" ]]; then
+        FOUND=data
+    fi
+
+    if [[ -z "$ENGINE" ]]; then
+        if FOLDER="$(find_unit_folder)"; then
+            ENGINE=quadlet
+        elif FOLDER="$(find_compose_folder)"; then
+            ENGINE=compose
+        else
+            FOLDER=''
+        fi
+
+        if [[ -n "$ENGINE" && "$FOUND" == nothing ]]; then
+            FOUND=handmade
+        fi
+    fi
+
+    choose_engine
+
+    if uses_quadlet; then
+        FOLDER="${FOLDER:-$quadlet_root/monitor}"
+        SETTINGS="$config_folder/server.env"
+    else
+        FOLDER="${FOLDER:-$config_folder}"
+        SETTINGS="$FOLDER/.env"
+    fi
+
+    if [[ "$FOUND" == nothing ]] && { has_volume database || [[ -e "$SETTINGS" ]]; }; then
+        FOUND=data
+    fi
+}
+
+is_installed() {
+    [[ "$FOUND" == installed || "$FOUND" == handmade ]]
+}
+
+read_listeners() {
+    local line position=0
+
+    if uses_quadlet; then
+        [[ -r "$unit_folder/monitor-web.socket" ]] || return 0
+
+        while IFS= read -r line; do
+            if [[ ! "$line" =~ ^ListenStream=(.+)$ ]]; then
+                continue
+            fi
+
+            if (( position++ == 0 )); then
+                HTTP="${BASH_REMATCH[1]}"
+                HTTPS=''
+            else
+                HTTPS="${BASH_REMATCH[1]}"
+            fi
+        done < "$unit_folder/monitor-web.socket"
+
+        return
+    fi
+
+    if is_installed || [[ -n "$ADDRESS$DOMAIN" ]]; then
+        line="$(read_value "$SETTINGS" MONITOR_HTTP)"
+        HTTP="${line:-${HTTP:-127.0.0.1:8080}}"
+        line="$(read_value "$SETTINGS" MONITOR_HTTPS)"
+        HTTPS="${line:-${HTTPS:-127.0.0.1:8443}}"
+    fi
+}
+
+check_listener() {
+    [[ -n "$1" ]] || return 0
+
+    if [[ ! "$1" =~ $listen_pattern ]] || ! is_port "$(port_of "$1")"; then
+        stop_with "The monitor listens at $(plain "$1"), and this cannot be read. Set a port, or an address with a port, in $2 and run the same command again. Nothing was changed."
+    fi
+}
+
+derive_reach() {
+    REACH="$(read_value "$SETTINGS" MONITOR_HINT_REACH)"
+
+    if [[ "$REACH" =~ ^(host|network|domain|proxy)$ ]]; then
+        return
+    elif [[ -n "$DOMAIN" ]]; then
+        REACH=domain
+    elif [[ -n "$PROXIES" || "$ADDRESS" == https://* ]]; then
+        REACH=proxy
+    elif [[ "$HTTP" == 127.0.0.1:* || "$HTTP" == '[::1]:'* ]]; then
+        REACH=host
+    else
+        REACH=network
+    fi
+}
+
+has_schedule() {
+    command -v crontab >/dev/null && crontab -l 2>/dev/null | grep -q 'monitor-updater run'
+}
+
+has_updater() {
+    [[ -e "$unit_folder/monitor-updater.timer" ]] || has_schedule
+}
+
+find_agent() {
+    local unit
+    AGENT=off
+
+    if uses_quadlet; then
+        unit="$(find -L "$quadlet_root" -maxdepth 3 -name monitor-agent.container -print -quit 2>/dev/null || true)"
+
+        if [[ -n "$unit" ]] && grep -q '/monitor/agent.env$' "$unit"; then
+            AGENT=on
+        elif [[ -n "$unit" ]]; then
+            AGENT=own
+        fi
+
+        if has_secret monitor-agent-token; then
+            HAS_AGENT_TOKEN=yes
+        fi
+
+        return
+    fi
+
+    if [[ ",$(read_value "$SETTINGS" COMPOSE_PROFILES)," == *,agent,* ]] || is_running agent; then
+        AGENT=on
+    fi
+
+    if [[ -n "$(read_value "$SETTINGS" MONITOR_AGENT_TOKEN)" ]]; then
+        HAS_AGENT_TOKEN=yes
+    fi
+}
+
+read_installation() {
+    if [[ "$FOUND" == nothing ]]; then
+        return
+    fi
+
+    DOMAIN="$(read_value "$SETTINGS" MONITOR_DOMAIN)"
+    PROXIES="$(read_value "$SETTINGS" MONITOR_TRUSTED_PROXIES)"
+    ADDRESS="$(read_value "$SETTINGS" APP_URL)"
+    ADDRESS="${ADDRESS%/}"
+    [[ -z "$DOMAIN" || "$DOMAIN" =~ $host_pattern ]] || stop_with "MONITOR_DOMAIN in $SETTINGS cannot be read. Set it to a name such as monitor.example.com and run the same command again. Nothing was changed."
+    [[ -z "$ADDRESS" || "$ADDRESS" =~ $address_pattern ]] || stop_with "APP_URL in $SETTINGS cannot be read. Set it to an address such as http://192.0.2.10:8080 and run the same command again. Nothing was changed."
+    read_listeners
+
+    if uses_quadlet; then
+        check_listener "$HTTP" "$unit_folder/monitor-web.socket"
+        check_listener "$HTTPS" "$unit_folder/monitor-web.socket"
+    else
+        check_listener "$HTTP" "$SETTINGS"
+        check_listener "$HTTPS" "$SETTINGS"
+    fi
+
+    if is_installed || [[ -n "$ADDRESS$DOMAIN" ]]; then
+        derive_reach
+    fi
+
+    find_agent
+
+    if is_installed; then
+        UPDATER=off
+
+        if has_updater; then
+            UPDATER=on
+        fi
+    fi
+
+    FORMER_HTTP="$HTTP" FORMER_HTTPS="$HTTPS"
+}
+
+read_answers() {
+    local key value
+
+    if is_installed || [[ ! -r "$answers_file" ]]; then
+        return 0
+    fi
+
+    for key in $answer_keys; do
+        value="$(read_value "$answers_file" "$key")"
+
+        if [[ "$value" =~ ^[]A-Za-z0-9.:/,*[-]*$ ]]; then
+            printf -v "$key" '%s' "$value"
+        fi
+    done
+}
+
+save_answers() {
+    local key
+
+    for key in $answer_keys; do
+        printf '%s=%s\n' "$key" "${!key}"
+    done > "$answers_file"
+}
+
+forget_answers() {
+    delete_file "$answers_file"
+}
+
+look_at_host() {
+    local name
+    HOST_ADDRESS="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1 || true)"
+    [[ "$HOST_ADDRESS" =~ ^[0-9.]+$ ]] || HOST_ADDRESS=127.0.0.1
+    HOST_NAME="$(cat /proc/sys/kernel/hostname 2>/dev/null || true)"
+    name="$(hostname -f 2>/dev/null || true)"
+
+    if [[ "$name" == *.* && "$name" != localhost* ]]; then
+        HOST_NAME="$name"
+    fi
+
+    [[ "$HOST_NAME" =~ $host_pattern ]] || HOST_NAME=''
+    HOST_DOMAIN="$(sed -n 's/^\(search\|domain\)[[:space:]]*//p' /etc/resolv.conf 2>/dev/null | tr -s ' \t' '\n' | grep -vx 'localdomain\|\.\|' | head -n 1 || true)"
+    [[ "$HOST_DOMAIN" =~ $host_pattern ]] || HOST_DOMAIN=''
+    HOST_ZONE="$(timedatectl show --property Timezone --value 2>/dev/null || true)"
+    HOST_ZONE="${HOST_ZONE:-$(readlink -f /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p' || true)}"
+    [[ "$HOST_ZONE" =~ ^[A-Za-z0-9_+/-]{1,64}$ ]] || HOST_ZONE=UTC
+    HOST_LANGUAGE="${spoken_language%%[_.@]*}"
+    [[ "$HOST_LANGUAGE" =~ ^[a-z]{2,3}$ ]] || HOST_LANGUAGE=en
+}
+
+free_bytes() {
+    local folder="$1" free
+
+    while [[ ! -d "$folder" ]]; do
+        folder="$(dirname "$folder")"
+    done
+
+    free="$(df --output=avail --block-size=1 "$folder" 2>/dev/null | tail -n 1 | tr -d ' ' || true)"
+    whole_number "$free" || say 0
+}
+
+image_folder() {
+    local folder format='{{.DockerRootDir}}'
+
+    if uses_quadlet; then
+        format='{{.Store.GraphRoot}}'
+    fi
+
+    folder="$(engine info --format "$format" 2>/dev/null || true)"
+
+    if [[ "$folder" == /?* ]]; then
+        say "$folder"
+    else
+        say "$HOME"
+    fi
+}
+
+free_memory() {
+    whole_number "$(sed -n 's/^MemAvailable: *\([0-9]*\) kB$/\1/p' /proc/meminfo)" || say 0
+}
+
+is_private() {
+    [[ "$1" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.) ]]
+}
+
+is_busy() {
+    if command -v ss >/dev/null; then
+        [[ -n "$(ss --no-header --listening --tcp --numeric "sport = :$1" 2>/dev/null)" ]]
+    else
+        (: < "/dev/tcp/127.0.0.1/$1") 2>/dev/null
+    fi
+}
+
+is_own_port() {
+    if ! is_installed && [[ "$FOUND" != unfinished ]]; then
+        return 1
+    fi
+
+    [[ "$(port_of "$FORMER_HTTP")" == "$1" || "$(port_of "$FORMER_HTTPS")" == "$1" ]]
+}
+
+free_port() {
+    local port
+
+    for (( port = $1; port < $1 + 200 && port <= 65535; port++ )); do
+        if is_own_port "$port" || ! is_busy "$port"; then
+            say "$port"
+
+            return
+        fi
+    done
+
+    stop_with "No port from $1 on is free. Name one with --port. Nothing was changed."
+}
+
+describe_reach() {
+    case "$1" in
+        host) say 'only from this host' ;;
+        network) say 'from the local network, without encryption' ;;
+        domain) say 'at an own domain with its own certificate' ;;
+        proxy) say 'behind a reverse proxy' ;;
+    esac
+}
+
+suggest_reach() {
+    if [[ -n "$REACH" ]]; then
+        return
+    fi
+
+    if is_private "$HOST_ADDRESS"; then
+        REACH=network
+    else
+        REACH=host
+    fi
+}
+
+ask_reach() {
+    local port="$1" default
+    title 'How do people reach the monitor?'
+    say "  1  Only from this host       http://localhost:$port"
+    say "  2  From the local network    http://$HOST_ADDRESS:$port"
+    say '  3  At an own domain          the monitor obtains the certificate, needs ports 80 and 443'
+    say '  4  Behind a reverse proxy    the proxy brings the certificate'
+
+    case "$REACH" in
+        host) default=1 ;;
+        network) default=2 ;;
+        domain) default=3 ;;
+        *) default=4 ;;
+    esac
+
+    prompt_text 'Choice' "$default" '^[1-4]$' 'Answer with a number from 1 to 4.'
+
+    case "$ANSWER" in
+        1) REACH=host ;;
+        2) REACH=network ;;
+        3) REACH=domain ;;
+        4) REACH=proxy ;;
+    esac
+}
+
+suggested_domain() {
+    if [[ "$HOST_NAME" == *.* ]]; then
+        say "$HOST_NAME"
+    elif [[ -n "$HOST_DOMAIN" ]]; then
+        say "monitor.$HOST_DOMAIN"
+    fi
+}
+
+settle_domain() {
+    local wanted="${WANT_ADDRESS#https://}"
+
+    if [[ -z "$wanted" && "$HAS_TERMINAL" == yes ]] && { [[ -z "$DOMAIN" ]] || asks_questions; }; then
+        prompt_text 'Domain of the monitor' "${DOMAIN:-$(suggested_domain)}" "$host_pattern" 'A domain looks like monitor.example.com.'
+        wanted="$ANSWER"
+    fi
+
+    wanted="${wanted:-$DOMAIN}"
+    [[ -n "$wanted" ]] || stop_with 'Name the domain as well, for example --address monitor.example.com. Nothing was changed.'
+    [[ "$wanted" =~ $host_pattern ]] || stop_with 'A domain looks like monitor.example.com. Nothing was changed.'
+    DOMAIN="${wanted,,}" ADDRESS='' PROXIES=''
+}
+
+settle_proxy() {
+    local wanted="$WANT_ADDRESS" place="$WANT_PROXY" present=here known='' suggestion
+
+    if [[ "$KNOWN_REACH" == proxy ]]; then
+        known="$ADDRESS"
+    fi
+
+    if [[ -n "$PROXIES" && "$PROXIES" != '*' ]]; then
+        present="$PROXIES"
+    fi
+
+    if [[ -z "$wanted" && "$HAS_TERMINAL" == yes ]] && { [[ -z "$known" ]] || asks_questions; }; then
+        suggestion="$(suggested_domain)"
+        prompt_text 'Address of the monitor in the browser' "${known:-${suggestion:+https://$suggestion}}" "$address_pattern" 'An address looks like https://monitor.example.com.'
+        wanted="$ANSWER"
+
+        if [[ -z "$place" ]]; then
+            prompt_text 'Address of the host with the proxy, here means this host' "$present" "$proxy_pattern" 'An address looks like 192.0.2.20.'
+            place="$ANSWER"
+        fi
+    fi
+
+    wanted="${wanted:-$known}"
+    place="${place:-$present}"
+    [[ -n "$wanted" ]] || stop_with 'Name the public address as well, for example --address https://monitor.example.com. Nothing was changed.'
+
+    if [[ "$wanted" != http*://* ]]; then
+        wanted="https://$wanted"
+    fi
+
+    [[ "$wanted" =~ $address_pattern ]] || stop_with 'The public address looks like https://monitor.example.com. Nothing was changed.'
+    ADDRESS="$wanted" DOMAIN='' PROXIES='*'
+
+    if [[ "$place" != here ]]; then
+        PROXIES="$place"
+    fi
+}
+
+settle_domain_listeners() {
+    local bind="$1" port=80 https_port=443
+
+    if [[ "$KNOWN_REACH" == domain ]]; then
+        port="$(port_of "${HTTP:-80}")" https_port="$(port_of "${HTTPS:-443}")"
+    fi
+
+    HTTP="$bind${WANT_PORT:-$port}" HTTPS="$bind${WANT_HTTPS_PORT:-$https_port}"
+}
+
+settle_listeners() {
+    local port="$WANT_PORT" bind=''
+
+    if [[ "$REACH" == "$KNOWN_REACH" && "$HTTP" == *:* ]]; then
+        bind="${HTTP%:*}:"
+    fi
+
+    if [[ "$REACH" == domain ]]; then
+        settle_domain_listeners "$bind"
+
+        return
+    fi
+
+    if [[ "$REACH" == host || ( "$REACH" == proxy && "$PROXIES" == '*' ) ]]; then
+        bind="${bind:-127.0.0.1:}"
+    elif [[ "$REACH" == proxy && "$bind" == 127.0.0.1: ]]; then
+        bind=''
+    fi
+
+    if [[ -z "$port" && -n "$HTTP" && "$KNOWN_REACH" != domain ]]; then
+        port="$(port_of "$HTTP")"
+    fi
+
+    if [[ -z "$port" ]]; then
+        port="$(free_port 8080)" || exit 1
+    fi
+
+    if uses_quadlet; then
+        HTTPS=''
+    elif [[ "$KNOWN_REACH" == domain || -z "$HTTPS" ]]; then
+        port_of_https="$(free_port 8443)" || exit 1
+        HTTPS="127.0.0.1:$port_of_https"
+    fi
+
+    HTTP="$bind$port"
+}
+
+settle_address() {
+    local former_http="$1" host=localhost port
+    port="$(port_of "$HTTP")"
+
+    if [[ "$REACH" == proxy ]]; then
+        return
+    fi
+
+    if [[ "$REACH" == domain ]]; then
+        if [[ "$(port_of "$HTTPS")" != 443 ]]; then
+            ADDRESS="https://$DOMAIN:$(port_of "$HTTPS")"
+        fi
+
+        return
+    fi
+
+    DOMAIN='' PROXIES=''
+
+    if [[ "$REACH" == "$KNOWN_REACH" && "$ADDRESS" =~ $address_pattern ]]; then
+        host="${BASH_REMATCH[1]}"
+
+        if [[ -z "$WANT_ADDRESS" && "$former_http" == "$HTTP" ]]; then
+            return
+        fi
+    elif [[ "$REACH" == network ]]; then
+        host="$HOST_ADDRESS"
+    fi
+
+    if [[ -n "$WANT_ADDRESS" ]]; then
+        host="${WANT_ADDRESS#http://}"
+        host="${host%:"$port"}"
+        [[ "$host" =~ $host_pattern ]] || stop_with 'The address is a name or an IP address such as 192.0.2.10. The port has its own option --port. Nothing was changed.'
+    fi
+
+    ADDRESS="http://$host"
+
+    if [[ "$port" != 80 ]]; then
+        ADDRESS+=":$port"
+    fi
+}
+
+public_address() {
+    say "${ADDRESS:-https://$DOMAIN}"
+}
+
+settle_reach() {
+    local port=8080 former_http="$HTTP"
+    KNOWN_REACH="$REACH"
+    suggest_reach
+
+    if [[ -n "$WANT_REACH" ]]; then
+        REACH="$WANT_REACH"
+    elif asks_questions; then
+        if [[ -n "$HTTP" && "$KNOWN_REACH" != domain ]]; then
+            port="$(port_of "$HTTP")"
+        else
+            port="$(free_port 8080)" || exit 1
+        fi
+
+        ask_reach "$port"
+    fi
+
+    [[ -z "$WANT_HTTPS_PORT" || "$REACH" == domain ]] || stop_with 'The option --https-port works only with --reach domain. Nothing was changed.'
+    [[ -z "$WANT_PROXY" || "$REACH" == proxy ]] || stop_with 'The option --proxy works only with --reach proxy. Nothing was changed.'
+
+    case "$REACH" in
+        domain) settle_domain ;;
+        proxy) settle_proxy ;;
+    esac
+
+    settle_listeners
+    settle_address "$former_http"
+}
+
+settle_updater() {
+    UPDATER="${WANT_UPDATER:-${UPDATER:-on}}"
+
+    if asks_questions; then
+        title 'Install updates from the browser?'
+        say '  A small program on this host makes a backup, installs the new version and goes back when it does not work.'
+        prompt_switch 'Turn the updater on' "$UPDATER"
+        UPDATER="$ANSWER"
+    fi
+}
+
+read_token() {
+    if [[ "$TOKEN_FILE" == - ]]; then
+        IFS= read -r AGENT_TOKEN || true
+    elif [[ -n "$TOKEN_FILE" ]]; then
+        [[ -r "$TOKEN_FILE" ]] || stop_with 'The file with the token cannot be read. Nothing was changed.'
+        IFS= read -r AGENT_TOKEN < "$TOKEN_FILE" || true
+    elif [[ "$HAS_TERMINAL" == yes ]]; then
+        if [[ "$HAS_AGENT_TOKEN" == yes ]]; then
+            printf 'Token of the agent, empty keeps the present one: ' >&3
+        else
+            printf 'Token of an environment from the browser, empty means later: ' >&3
+        fi
+
+        IFS= read -rs AGENT_TOKEN <&3 || AGENT_TOKEN=''
+        printf '\n' >&3
+    fi
+
+    AGENT_TOKEN="${AGENT_TOKEN%$'\r'}"
+    [[ -z "$AGENT_TOKEN" || "$AGENT_TOKEN" =~ $token_pattern ]] || stop_with 'This is not a token of an environment. Copy it again in the browser. Nothing was changed.'
+}
+
+settle_agent() {
+    if [[ "$AGENT" == own ]]; then
+        [[ -z "$WANT_AGENT" ]] || stop_with 'An agent that you set up yourself runs on this host. Remove its unit monitor-agent.container first. Nothing was changed.'
+
+        return
+    fi
+
+    AGENT="${WANT_AGENT:-${AGENT:-off}}"
+
+    if asks_questions; then
+        title 'Do applications on this host send to the monitor?'
+        say '  The agent takes their records and keeps them while the monitor restarts.'
+        prompt_switch 'Turn the agent on' "$AGENT"
+        AGENT="$ANSWER"
+    fi
+
+    if [[ "$AGENT" == off ]]; then
+        return
+    fi
+
+    if [[ "$WANT_AGENT" == on ]] || asks_questions; then
+        read_token
+    fi
+
+    if [[ "$HAS_AGENT_TOKEN" == no && -z "$AGENT_TOKEN" ]]; then
+        if [[ "$COMMAND$WANT_AGENT" == changeon && "$HAS_TERMINAL" == no ]]; then
+            stop_with 'The agent needs the token of an environment. Copy it in the browser, put it into a file and add --agent-token-file FILE. Nothing was changed.'
+        fi
+
+        AGENT=off
+        note "The agent waits for its token. Create a project in the browser, copy the token of its environment and run: $(own_command) change --agent on"
+    fi
+}
+
+show_host() {
+    local memory free
+    memory="$(free_memory)"
+    free="$(free_bytes "$(image_folder)")"
+    title 'This host'
+
+    if uses_quadlet; then
+        fact Containers 'Podman with systemd'
+    else
+        fact Containers 'Docker Compose'
+    fi
+
+    fact Address "$HOST_ADDRESS${HOST_NAME:+, $HOST_NAME}"
+    fact 'Time zone' "$HOST_ZONE"
+    fact Free "$(( free / 1000000000 )) GB on the disk, $(( memory / 1000 )) MB of memory"
+
+    if (( memory < wanted_memory_kilobytes )); then
+        note 'This host has little free memory. The monitor needs about 700 MB.'
+    fi
+}
+
+describe_agent() {
+    if [[ "$AGENT" == own ]]; then
+        say 'set up by yourself, stays as it is'
+    else
+        say "$AGENT"
+    fi
+}
+
+show_found() {
+    case "$FOUND" in
+        nothing) return ;;
+        installed) title 'The monitor is installed' ;;
+        handmade) title 'Found an installation made by hand, it will be taken over with all its data' ;;
+        unfinished) title 'An earlier run stopped in the middle, this one finishes it' ;;
+        data) title 'Found the data of an earlier installation, it will be used again' ;;
+    esac
+
+    fact Folder "$FOLDER"
+    fact Settings "$SETTINGS"
+
+    if [[ -n "$REACH" ]]; then
+        fact Address "$(public_address), $(describe_reach "$REACH")"
+    fi
+
+    if has_image "$server_image"; then
+        fact Version "$(image_version "$server_image")"
+    fi
+
+    if has_volume database; then
+        fact Data "volume $(volume_name database), stays as it is"
+    fi
+
+    if is_installed; then
+        fact Updater "$UPDATER"
+        fact Agent "$(describe_agent)"
+    fi
+}
+
+check_keys() {
+    local name
+    local -a missing=()
+
+    if ! has_volume database; then
+        return
+    fi
+
+    if uses_quadlet; then
+        for name in monitor-app-key monitor-database-password; do
+            has_secret "$name" || missing+=("$name")
+        done
+    else
+        for name in APP_KEY DB_PASSWORD; do
+            [[ -n "$(read_value "$SETTINGS" "$name")" ]] || missing+=("$name")
+        done
+    fi
+
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        return
+    fi
+
+    say "The data of the monitor is here, but ${missing[*]} is missing, and a new one would not fit the data. Nothing was changed." >&2
+    say 'Bring it back from the copy you keep with your backups, then run the same command again:' >&2
+
+    for name in "${missing[@]}"; do
+        if uses_quadlet; then
+            say "  read -rsp 'Value: ' value && printf '%s' \"\$value\" | podman secret create $name -" >&2
+        else
+            say "  Add the line $name= with its value to $SETTINGS" >&2
+        fi
+    done
+
+    say "Without a copy, start over with an empty database. This deletes the data: bash $files/monitor-setup remove --data" >&2
+    exit 1
+}
+
+check_writable() {
+    local folder place
+
+    for folder in "$@"; do
+        place="$folder"
+
+        while [[ ! -e "$place" ]]; do
+            place="$(dirname "$place")"
+        done
+
+        if [[ ! -d "$place" || ! -w "$place" ]]; then
+            say "This user cannot write to $place. Nothing was changed. Take the folder over and run the same command again:" >&2
+            say "  sudo chown --recursive $(id -un): $place" >&2
+            exit 1
+        fi
+    done
+}
+
+check_folders() {
+    check_writable "$config_folder" "$data_folder" "$program_folder" "$FOLDER"
+
+    if has_user_systemd; then
+        check_writable "$unit_folder"
+    fi
+}
+
+check_ports() {
+    local port lowest
+    local -a ports
+    ports=("$(port_of "$HTTP")")
+
+    if [[ -n "$HTTPS" ]]; then
+        ports+=("$(port_of "$HTTPS")")
+    fi
+
+    if [[ "${ports[0]}" == "${ports[1]:-}" ]]; then
+        stop_with 'HTTP and HTTPS need different ports. Nothing was changed.'
+    fi
+
+    for port in "${ports[@]}"; do
+        if ! is_own_port "$port" && is_busy "$port"; then
+            stop_with "Another program uses port $port. Stop it or choose another port with --port or --https-port. Nothing was changed. This shows the program: sudo ss -ltnp 'sport = :$port'"
+        fi
+    done
+
+    if uses_quadlet; then
+        lowest="$(whole_number "$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start 2>/dev/null)" || say 1024)"
+
+        for port in "${ports[@]}"; do
+            if (( port < lowest )); then
+                say "A user may open ports from $lowest on, and the monitor needs $port. Nothing was changed. Allow it and run the same command again:" >&2
+                say "  echo net.ipv4.ip_unprivileged_port_start=$port | sudo tee /etc/sysctl.d/50-monitor.conf && sudo sysctl --system" >&2
+                exit 1
+            fi
+        done
+    fi
+
+    if [[ "$AGENT" == on ]] && ! has_agent_address && is_busy "$agent_port"; then
+        stop_with "Another program uses port $agent_port, which the agent needs. It may be another agent. Stop it, or leave the agent off with --agent off. Nothing was changed."
+    fi
+}
+
+has_agent_address() {
+    if uses_quadlet; then
+        units is-active --quiet monitor-agent.socket 2>/dev/null
+    else
+        is_running agent
+    fi
+}
+
+check_domain() {
+    if [[ "$REACH" == domain ]] && ! getent ahosts "$DOMAIN" >/dev/null 2>&1; then
+        note "The name $DOMAIN leads nowhere yet. Create a DNS record for it with the public address of this host. The certificate arrives by itself afterwards."
+    fi
+}
+
+add_file() {
+    local group="$1" target="$2" mode="$3" index="${#TARGETS[@]}"
+    cat > "$STAGE/$index"
+    TARGETS+=("$target")
+    MODES+=("$mode")
+    GROUPS_OF+=("$group")
+
+    if [[ ! -e "$target" ]]; then
+        CHANGES+=(new)
+    elif cmp --silent "$STAGE/$index" "$target"; then
+        CHANGES+=(same)
+
+        return
+    else
+        CHANGES+=(changed)
+    fi
+
+    TOUCHED["$group"]=yes
+}
+
+drop_file() {
+    local group="$1" target="$2"
+
+    if [[ -e "$target" ]]; then
+        DROPPED+=("$target")
+        DROPPED_GROUPS+=("$group")
+        TOUCHED["$group"]=yes
+    fi
+}
+
+touches() {
+    local group
+
+    for group in "$@"; do
+        if [[ -n "${TOUCHED[$group]:-}" ]]; then
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+compose_profiles() {
+    local kept
+    kept="$(read_value "$1" COMPOSE_PROFILES | tr ',' '\n' | grep -vx 'agent\|' | paste --serial --delimiters=, || true)"
+
+    if [[ "$AGENT" == on ]]; then
+        say "${kept:+$kept,}agent"
+    else
+        say "$kept"
+    fi
+}
+
+own_address() {
+    if [[ "$HTTP" == *:* ]]; then
+        say "$HTTP"
+    else
+        say "127.0.0.1:$HTTP"
+    fi
+}
+
+agent_server() {
+    if [[ "$REACH" == domain ]]; then
+        public_address
+    else
+        say "http://$(own_address)"
+    fi
+}
+
+without_agent_values() {
+    grep -v '^\(MONITOR_AGENT_[A-Z]*\|COMPOSE_PROFILES\)=' "$1" || true
+}
+
+only_agent_differs() {
+    [[ -e "$SETTINGS" ]] && cmp --silent <(without_agent_values "$1") <(without_agent_values "$SETTINGS")
+}
+
+render_compose_values() {
+    local file="$1"
+    write_value "$file" MONITOR_HTTP "$HTTP"
+    write_value "$file" MONITOR_HTTPS "$HTTPS"
+    write_value "$file" MONITOR_IMAGE ''
+    write_missing_value "$file" APP_KEY "base64:$(head -c 32 /dev/urandom | base64)"
+    write_missing_value "$file" DB_PASSWORD "$(random_text 24)"
+    write_value "$file" COMPOSE_PROFILES "$(compose_profiles "$file")"
+
+    if [[ "$AGENT" == on ]]; then
+        write_value "$file" MONITOR_AGENT_IMAGE "$images_address-agent:$release_channel"
+        write_value "$file" MONITOR_AGENT_SERVER "$(agent_server)"
+        write_missing_value "$file" MONITOR_AGENT_HOST "$HOST_NAME"
+
+        if [[ -n "$AGENT_TOKEN" ]]; then
+            write_value "$file" MONITOR_AGENT_TOKEN "$AGENT_TOKEN"
+        fi
+    fi
+}
+
+render_settings() {
+    local file="$STAGE/settings" group=server
+
+    if [[ -e "$SETTINGS" ]]; then
+        cat "$SETTINGS" > "$file"
+    else
+        printf 'MAIL_MAILER=log\n' > "$file"
+    fi
+
+    write_value "$file" MONITOR_DOMAIN "$DOMAIN"
+    write_value "$file" APP_URL "$ADDRESS"
+    write_value "$file" MONITOR_TRUSTED_PROXIES "$PROXIES"
+
+    if uses_quadlet; then
+        write_value "$file" MONITOR_HTTP ''
+        write_value "$file" MONITOR_HTTPS ''
+    else
+        render_compose_values "$file"
+    fi
+
+    write_missing_value "$file" MONITOR_SETUP_CODE "$(random_text 32)"
+    write_missing_value "$file" MONITOR_HINT_TIMEZONE "$HOST_ZONE"
+    write_missing_value "$file" MONITOR_HINT_LOCALE "$HOST_LANGUAGE"
+    write_missing_value "$file" MONITOR_HINT_HOSTNAME "$HOST_NAME"
+    write_missing_value "$file" MONITOR_HINT_DOMAIN "$HOST_DOMAIN"
+    write_value "$file" MONITOR_HINT_ENGINE "$ENGINE"
+    write_value "$file" MONITOR_HINT_REACH "$REACH"
+    write_value "$file" MONITOR_HINT_REPOSITORY "${images_address#*/}"
+
+    if ! uses_quadlet && only_agent_differs "$file"; then
+        group=agent
+    fi
+
+    add_file "$group" "$SETTINGS" 0600 < "$file"
+}
+
+render_quadlet() {
+    local source name group
+
+    for source in "$files"/quadlet/*; do
+        name="$(basename "$source")"
+
+        case "$name" in
+            *.socket) continue ;;
+            monitor-database.container | *.network | *.volume) group=database ;;
+            *@.container) group=task ;;
+            *) group=server ;;
+        esac
+
+        add_file "$group" "$FOLDER/$name" 0644 < "$source"
+    done
+
+    sed "s|^ListenStream=.*|ListenStream=$HTTP${HTTPS:+\\nListenStream=$HTTPS}|" "$files/quadlet/monitor-web.socket" > "$STAGE/socket"
+    add_file door "$unit_folder/monitor-web.socket" 0644 < "$STAGE/socket"
+
+    if [[ "$AGENT" == on ]]; then
+        printf 'MONITOR_SERVER=%s\n' "$(agent_server)" > "$STAGE/agent"
+        add_file agent "$FOLDER/monitor-agent.container" 0644 < "$files/agent/monitor-agent.container"
+        add_file agent "$unit_folder/monitor-agent.socket" 0644 < "$files/agent/monitor-agent.socket"
+        add_file agent "$agent_config" 0600 < "$STAGE/agent"
+    elif [[ "$AGENT" == off ]]; then
+        drop_file agent "$FOLDER/monitor-agent.container"
+        drop_file agent "$agent_config"
+    fi
+}
+
+updater_port() {
+    if [[ "$HTTP" == 127.0.0.1:* ]]; then
+        port_of "$HTTP"
+    else
+        say "$HTTP"
+    fi
+}
+
+updater_version() {
+    local version
+    version="$(sed -n 's/^readonly updater_version=\([0-9.]*\)$/\1/p' "$1" | head -n 1)"
+    say "${version:-0}"
+}
+
+render_updater() {
+    local file="$STAGE/updater" service="$STAGE/service" program="$files/updater/monitor-updater" present="$program_folder/monitor-updater"
+
+    if [[ -e "$updater_config" ]]; then
+        cat "$updater_config" > "$file"
+    else
+        : > "$file"
+    fi
+
+    if [[ "$(read_value "$file" IMAGE)" == *OWNER/REPOSITORY* ]]; then
+        write_value "$file" IMAGE ''
+    fi
+
+    write_value "$file" ENGINE "$ENGINE"
+    write_missing_value "$file" IMAGE "$images_address-server:$release_channel"
+    write_value "$file" PORT "$(updater_port)"
+
+    if ! uses_quadlet; then
+        write_value "$file" COMPOSE_FOLDER "$FOLDER"
+    fi
+
+    add_file updater "$updater_config" 0600 < "$file"
+
+    if [[ ! -e "$present" ]] || is_newer "$(updater_version "$program")" "$(updater_version "$present")"; then
+        add_file updater "$present" 0755 < "$program"
+    fi
+
+    if [[ "$UPDATER" == off ]]; then
+        drop_file updater "$unit_folder/monitor-updater.timer"
+        drop_file updater "$unit_folder/monitor-updater.service"
+
+        if has_schedule; then
+            TOUCHED[updater]=yes
+        fi
+    elif has_user_systemd; then
+        cat "$files/updater/monitor-updater.service" > "$service"
+
+        if ! uses_quadlet && [[ "${DOCKER_HOST:-}" =~ ^[a-z]+://[A-Za-z0-9._:/@-]+$ ]]; then
+            sed -i "s|^\[Service\]$|[Service]\nEnvironment=DOCKER_HOST=$DOCKER_HOST|" "$service"
+        fi
+
+        add_file updater "$unit_folder/monitor-updater.service" 0644 < "$service"
+        add_file updater "$unit_folder/monitor-updater.timer" 0644 < "$files/updater/monitor-updater.timer"
+    elif ! has_schedule; then
+        TOUCHED[updater]=yes
+    fi
+}
+
+render() {
+    STAGE="$(mktemp --directory "$state_folder/stage.XXXXXX")"
+
+    if uses_quadlet; then
+        render_quadlet
+    else
+        add_file server "$FOLDER/compose.yaml" 0644 < "$files/compose.yaml"
+    fi
+
+    render_settings
+    render_updater
+
+    if [[ "$FOUND" == unfinished ]]; then
+        TOUCHED=([server]=yes [database]=yes [door]=yes [updater]=yes [agent]=yes)
+    fi
+
+    if ! has_image "$server_image" || ! is_running web || ! is_running worker || ! is_running scheduler; then
+        TOUCHED[server]=yes
+    fi
+
+    if [[ "$AGENT" == on ]] && { [[ -n "$AGENT_TOKEN" ]] || ! is_running agent; }; then
+        TOUCHED[agent]=yes
+    elif ! uses_quadlet && [[ "$AGENT" == on ]] && touches server; then
+        TOUCHED[agent]=yes
+    elif [[ "$AGENT" == off ]] && is_running agent; then
+        TOUCHED[agent]=yes
+    fi
+}
+
+version_to_load() {
+    if [[ -n "$VERSION" ]] && is_newer "$VERSION" "$setup_version"; then
+        say "$VERSION"
+    else
+        say "$setup_version"
+    fi
+}
+
+show_plan() {
+    local index
+    title 'This will be done'
+    fact Address "$(public_address), $(describe_reach "$REACH")"
+    fact Updater "$UPDATER"
+    fact Agent "$(describe_agent)"
+
+    if ! has_image "$server_image" && ! is_running web; then
+        fact Version "$(version_to_load) will be loaded"
+    fi
+
+    if [[ "$DRY" == yes || "$FOUND" == handmade ]]; then
+        for index in "${!TARGETS[@]}"; do
+            if [[ "${CHANGES[$index]}" != same ]]; then
+                fact "File ${CHANGES[$index]}" "${TARGETS[$index]}"
+            fi
+        done
+
+        for index in "${!DROPPED[@]}"; do
+            fact 'File gone' "${DROPPED[$index]}"
+        done
+    fi
+
+    if is_installed && touches server database door; then
+        fact Restart 'the monitor is away for a few seconds and keeps its data'
+    fi
+}
+
+lock() {
+    local folder
+    folder="$(read_value "$updater_config" STATE_FOLDER)"
+    [[ "$folder" == /?* ]] || folder="$HOME/.local/state/monitor-updater"
+    check_writable "$folder" "$state_folder"
+    mkdir -p "$folder" "$state_folder"
+    exec 9> "$folder/lock"
+
+    if ! flock --timeout "$lock_seconds" 9; then
+        stop_with 'The updater or another run of this program works at the moment. Run the same command again in a few minutes. Nothing was changed.'
+    fi
+
+    if [[ -s "$folder/run" ]]; then
+        stop_with "An update is open. Finish it with $program_folder/monitor-updater run, then run the same command again. Nothing was changed."
+    fi
+}
+
+install_program() {
+    local fresh="$installed_files.fresh" former="$installed_files.former"
+    mkdir -p "$data_folder" "$program_folder"
+
+    if [[ "$files" != "$(readlink -f "$installed_files" 2>/dev/null || true)" ]]; then
+        delete_own_folder "$fresh"
+        delete_own_folder "$former"
+        mkdir "$fresh"
+        cp -R "$files/." "$fresh/"
+
+        if [[ -e "$installed_files" ]]; then
+            mv "$installed_files" "$former"
+        fi
+
+        mv "$fresh" "$installed_files"
+        delete_own_folder "$former"
+    fi
+
+    ln --symbolic --force --no-dereference "$installed_files/monitor-setup" "$program_folder/monitor-setup"
+}
+
+pull() {
+    local answer
+    say "Loading $1"
+
+    if answer="$(engine pull --quiet "$1" 2>&1)"; then
+        return 0
+    fi
+
+    answer="$(plain "$(tail -n 1 <<< "$answer")")"
+
+    if [[ ! "$answer" =~ (denied|unauthorized|authentication|403|401) ]]; then
+        fail "The image $1 cannot be loaded. $answer"
+    elif uses_quadlet; then
+        fail "The registry refuses the image $1. When it is private, sign in once: podman login ${1%%/*}"
+    else
+        fail "The registry refuses the image $1. When it is private, sign in once: docker login ${1%%/*}"
+    fi
+}
+
+database_image() {
+    if uses_quadlet; then
+        sed -n 's/^Image=//p' "$files/quadlet/monitor-database.container"
+    else
+        sed -n 's/^    image: \(.*postgres:.*\)$/\1/p' "$files/compose.yaml"
+    fi
+}
+
+load_images() {
+    local image free wanted
+    image="$(database_image)"
+
+    if ! has_image "$server_image" || ! has_image "$image"; then
+        free="$(free_bytes "$(image_folder)")"
+
+        if (( free < image_bytes )); then
+            fail "The images need $(( image_bytes / 1000000 )) MB, and the disk of $(image_folder) has $(( free / 1000000 )) MB. Make room there."
+
+            return 1
+        fi
+    fi
+
+    has_image "$image" || pull "$image" || return 1
+
+    if has_image "$server_image"; then
+        return 0
+    fi
+
+    wanted="$(read_container web '{{.Image}}' || true)"
+
+    if [[ ! "$wanted" =~ ^(sha256:)?[0-9a-f]{64}$ ]]; then
+        wanted="$images_address-server:$(version_to_load)"
+        pull "$wanted" || return 1
+    fi
+
+    engine tag "$wanted" "$server_image" || fail 'The image of the server cannot be named.' || return 1
+    HAS_LOADED=yes
+}
+
+create_secrets() {
+    uses_quadlet || return 0
+
+    if ! has_secret monitor-app-key && ! printf 'base64:%s' "$(head -c 32 /dev/urandom | base64)" | engine secret create monitor-app-key - >/dev/null; then
+        fail 'Podman cannot store the key.'
+
+        return 1
+    fi
+
+    if ! has_secret monitor-database-password && ! random_text 24 | engine secret create monitor-database-password - >/dev/null; then
+        fail 'Podman cannot store the password of the database.'
+    fi
+}
+
+prepare_server() {
+    if touches server database door task; then
+        load_images && create_secrets
+    fi
+}
+
+keep_former() {
+    local index="$1" target="$2" kind=former
+    mkdir -p "$former_folder"
+
+    if cut -d ' ' -f 3- "$former_folder/table" 2>/dev/null | grep -qxF -- "$target"; then
+        return
+    fi
+
+    if [[ -e "$target" ]]; then
+        cp --preserve=mode "$target" "$former_folder/$index"
+    else
+        kind=none
+    fi
+
+    printf '%s %s %s\n' "$index" "$kind" "$target" >> "$former_folder/table"
+}
+
+next_former() {
+    local used
+    used="$(find "$former_folder" -maxdepth 1 -type f 2>/dev/null | wc -l)"
+    say "$(( used + 1 ))-$RANDOM"
+}
+
+put_files() {
+    local wanted=" $* " index target
+
+    for index in "${!TARGETS[@]}"; do
+        if [[ "${CHANGES[$index]}" == same || "$wanted" != *" ${GROUPS_OF[$index]} "* ]]; then
+            continue
+        fi
+
+        target="${TARGETS[$index]}"
+
+        if [[ "$IS_SWITCHING" == yes ]]; then
+            keep_former "$(next_former)" "$target"
+        fi
+
+        mkdir -p "$(dirname "$target")"
+        install --mode "${MODES[$index]}" "$STAGE/$index" "$target.fresh"
+        mv "$target.fresh" "$target"
+    done
+
+    for index in "${!DROPPED[@]}"; do
+        if [[ "$wanted" == *" ${DROPPED_GROUPS[$index]} "* ]]; then
+            delete_file "${DROPPED[$index]}"
+        fi
+    done
+}
+
+put_former_back() {
+    local index kind target
+    [[ -r "$former_folder/table" ]] || return 0
+
+    while read -r index kind target; do
+        if [[ "$kind" == former ]]; then
+            cp --preserve=mode "$former_folder/$index" "$target.fresh"
+            mv "$target.fresh" "$target"
+        elif [[ "$target" != "$SETTINGS" ]]; then
+            delete_file "$target"
+        fi
+    done < "$former_folder/table"
+}
+
+keep_replaced() {
+    local kept="$data_folder/before-setup"
+
+    if [[ "$FOUND" != handmade ]] || ! grep -q '^[0-9-]* former ' "$former_folder/table" 2>/dev/null; then
+        return 0
+    fi
+
+    mkdir -p "$kept"
+    cp -R --preserve=mode "$former_folder/." "$kept/"
+    note "Your former files are kept in $kept. The file table there names their places."
+}
+
+start_unit() {
+    units reset-failed "$1" 2>/dev/null || true
+    units restart "$1" 2>/dev/null
+}
+
+start_quadlet() {
+    units daemon-reload
+
+    if ! units cat monitor-web.service >/dev/null 2>&1; then
+        fail 'Podman does not accept the units. This shows the reason: /usr/libexec/podman/quadlet -user -dryrun'
+
+        return 1
+    fi
+
+    if touches door || ! units is-active --quiet monitor-web.socket; then
+        units stop monitor-web.socket monitor-web.service 2>/dev/null || true
+        units reset-failed monitor-web.socket 2>/dev/null || true
+        units enable --quiet monitor-web.socket 2>/dev/null || true
+        units start monitor-web.socket 2>/dev/null || { fail "The address $HTTP cannot be opened."; return 1; }
+    fi
+
+    if touches database; then
+        start_unit monitor-database.service || { fail 'The database does not start.'; return 1; }
+    fi
+
+    start_unit monitor-web.service || { fail 'The monitor does not start.'; return 1; }
+    wait_until_ready || return 1
+    start_unit monitor-worker.service || { fail 'The worker does not start.'; return 1; }
+    start_unit monitor-scheduler.service || fail 'The scheduler does not start.'
+}
+
+start_compose() {
+    local answer
+
+    if ! answer="$(compose up --detach --no-build --pull never database web worker scheduler 2>&1)"; then
+        fail "Docker Compose cannot start the monitor. $(plain "$(tail -n 1 <<< "$answer")")"
+
+        return 1
+    fi
+
+    wait_until_ready
+}
+
+is_steady() {
+    sleep "$settle_seconds"
+    is_running worker && is_running scheduler
+}
+
+start_server() {
+    if uses_quadlet; then
+        start_quadlet || return 1
+    else
+        start_compose || return 1
+    fi
+
+    is_steady || fail 'The worker or the scheduler ends right after its start.'
+}
+
+web_restarts() {
+    local restarts
+
+    if uses_quadlet; then
+        restarts="$(units show --property NRestarts --value monitor-web.service 2>/dev/null || true)"
+    else
+        restarts="$(read_container web '{{.RestartCount}}' || true)"
+    fi
+
+    whole_number "$restarts" || say 0
+}
+
+answers() {
+    local status container
+    container="$(container_of web || true)"
+    [[ -n "$container" ]] || return 1
+    engine exec "$container" php /usr/local/lib/monitor/health.php >/dev/null 2>&1 < /dev/null || return 1
+    status="$(curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' "http://$(own_address)/up" || true)"
+    [[ "$status" =~ ^[23] ]]
+}
+
+wait_until_ready() {
+    local ends restarts
+    say 'Waiting until the monitor answers'
+    ends=$(( $(date +%s) + start_seconds ))
+    restarts="$(web_restarts)"
+
+    while (( $(date +%s) < ends )); do
+        if answers; then
+            return 0
+        fi
+
+        if (( $(web_restarts) >= restarts + restarts_allowed )); then
+            break
+        fi
+
+        sleep 1
+    done
+
+    fail "The monitor does not answer at http://$(own_address). $(last_message)"
+}
+
+last_message() {
+    local text pattern='missing\|failed\|error\|reached\|needs'
+
+    if uses_quadlet; then
+        text="$(journalctl --user --unit monitor-web.service --output cat --lines 30 --no-pager 2>/dev/null | grep -v '^monitor-web.service: \|^Failed to start' | grep -i "$pattern" | tail -n 1 || true)"
+    else
+        text="$(compose logs --no-color --no-log-prefix --tail 30 web 2>/dev/null | grep -i "$pattern" | tail -n 1 || true)"
+    fi
+
+    if [[ -n "$text" ]]; then
+        say "Its last message is: $(plain "$text")"
+    else
+        say 'It left no message.'
+    fi
+}
+
+stop_server() {
+    if uses_quadlet; then
+        units disable --quiet monitor-web.socket 2>/dev/null || true
+        units stop monitor-web.socket monitor-scheduler.service monitor-worker.service monitor-web.service monitor-database.service 2>/dev/null || true
+    else
+        compose down --timeout 60 >/dev/null 2>&1 || true
+    fi
+}
+
+close_attempt() {
+    delete_file "$open_file"
+    delete_own_folder "$former_folder"
+}
+
+report_failure() {
+    printf '\n%s%s%s\n%s\n' "$RED" "$1" "$PLAIN" "$2" >&2
+    exit 1
+}
+
+go_back() {
+    local reason="$REASON"
+    trap '' INT TERM HUP
+
+    if [[ "$(cat "$open_file" 2>/dev/null || true)" == fresh ]]; then
+        stop_server
+        put_former_back
+        ! uses_quadlet || units daemon-reload
+        close_attempt
+
+        if [[ "$HAS_LOADED" == yes ]]; then
+            engine image rm "$server_image" >/dev/null 2>&1 || true
+        fi
+
+        report_failure "$reason" "Nothing runs, and your answers are kept. Run $program_folder/monitor-setup install to go on."
+    fi
+
+    say 'Going back to the former settings'
+    put_former_back
+    read_listeners
+
+    if start_server; then
+        close_attempt
+        forget_answers
+        report_failure "$reason" 'The monitor runs with its former settings. Run the same command again when the reason is gone.'
+    fi
+
+    report_failure "$reason" "The former settings do not start either. $REASON Run $program_folder/monitor-setup install to try again."
+}
+
+interrupted() {
+    trap '' INT TERM HUP
+    printf '\n' >&2
+
+    if [[ "$IS_SWITCHING" == yes ]]; then
+        REASON='The run was interrupted.'
+        go_back
+    fi
+
+    stop_with 'The run was interrupted. Run the same command again to go on.'
+}
+
+clean_up() {
+    if [[ -n "$STAGE" ]]; then
+        delete_own_folder "$STAGE"
+    fi
+}
+
+keep_running_after_sign_out() {
+    if ! has_user_systemd || [[ "$(loginctl show-user "$(id -un)" --property Linger --value 2>/dev/null || true)" == yes ]]; then
+        return
+    fi
+
+    if ! loginctl enable-linger 2>/dev/null < /dev/null && ! sudo -n loginctl enable-linger "$(id -un)" 2>/dev/null; then
+        note "The programs of this user stop when you sign out. Keep them running: sudo loginctl enable-linger $(id -un)"
+    fi
+}
+
+record() {
+    local fresh="$record_file.fresh" version
+    mkdir -p "$config_folder"
+    version="$(image_version "$server_image")"
+    [[ "$version" =~ $version_pattern ]] || version="$VERSION"
+    printf 'ENGINE=%s\nFOLDER=%s\nVERSION=%s\nSTATE=%s\nHTTP=%s\nHTTPS=%s\n' "$ENGINE" "$FOLDER" "$version" "$1" "$HTTP" "$HTTPS" > "$fresh"
+
+    if cmp --silent "$fresh" "$record_file"; then
+        delete_file "$fresh"
+    else
+        mv "$fresh" "$record_file"
+    fi
+}
+
+switch_server() {
+    local kind=fresh
+
+    if ! touches server database door task; then
+        return 0
+    fi
+
+    if [[ ! -e "$open_file" ]]; then
+        delete_own_folder "$former_folder"
+
+        if is_installed; then
+            kind=change
+        fi
+
+        say "$kind" > "$open_file"
+    fi
+
+    IS_SWITCHING=yes
+    say 'Starting the monitor'
+    put_files server database door task
+    start_server || go_back
+    record installed
+    keep_replaced
+    close_attempt
+    IS_SWITCHING=no
+}
+
+write_schedule() {
+    local present wanted
+    command -v crontab >/dev/null || return 0
+    present="$(crontab -l 2>/dev/null || true)"
+    wanted="$(grep -v 'monitor-updater run' <<< "$present" || true)"
+
+    if [[ -n "$1" ]]; then
+        wanted="${wanted:+$wanted$'\n'}$1"
+    fi
+
+    if [[ "$wanted" != "$present" ]]; then
+        printf '%s\n' "$wanted" | crontab -
+    fi
+}
+
+stop_updater() {
+    units disable --quiet --now monitor-updater.timer 2>/dev/null || true
+    write_schedule ''
+}
+
+switch_updater() {
+    touches updater || return 0
+
+    if [[ "$UPDATER" == off ]]; then
+        stop_updater
+    fi
+
+    put_files updater
+
+    if has_user_systemd; then
+        units daemon-reload
+    fi
+
+    if [[ "$UPDATER" == off ]]; then
+        return
+    fi
+
+    if has_user_systemd; then
+        write_schedule ''
+
+        if ! units enable --quiet monitor-updater.timer 2>/dev/null || ! units restart monitor-updater.timer; then
+            HAS_PROBLEM=yes
+            note 'The timer of the updater does not start. This shows the reason: systemctl --user status monitor-updater.timer'
+        fi
+    elif command -v crontab >/dev/null; then
+        write_schedule "* * * * * $program_folder/monitor-updater run >> $HOME/.local/state/monitor-updater.log 2>&1"
+    else
+        note "This host has no timer for the updater. Let another scheduler run this every minute: $program_folder/monitor-updater run"
+    fi
+}
+
+stop_agent() {
+    if uses_quadlet; then
+        units disable --quiet --now monitor-agent.socket 2>/dev/null || true
+        units stop monitor-agent.service 2>/dev/null || true
+        delete_file "$unit_folder/monitor-agent.socket"
+    else
+        compose --profile agent rm --stop --force agent >/dev/null 2>&1 || true
+    fi
+}
+
+renew_agent_by_podman() {
+    local others
+    others="$(engine ps --all --filter label=io.containers.autoupdate --format '{{.Names}}' 2>/dev/null | grep -cvx monitor-agent || true)"
+
+    if units is-enabled --quiet podman-auto-update.timer 2>/dev/null; then
+        return
+    fi
+
+    if [[ "$UPDATER" == on && "$others" == 0 ]]; then
+        units enable --quiet --now podman-auto-update.timer 2>/dev/null || true
+    else
+        note 'The agent takes a new version when you run: podman auto-update'
+    fi
+}
+
+store_token() {
+    if uses_quadlet && [[ -n "$AGENT_TOKEN" ]]; then
+        printf '%s' "$AGENT_TOKEN" | engine secret create --replace monitor-agent-token - >/dev/null || fail 'Podman cannot store the token.'
+    fi
+}
+
+start_quadlet_agent() {
+    units enable --quiet monitor-agent.socket 2>/dev/null || true
+    units start monitor-agent.socket 2>/dev/null || { fail "The address of the agent on port $agent_port cannot be opened."; return 1; }
+    start_unit monitor-agent.service || { fail 'The agent does not start. This shows the reason: journalctl --user --unit monitor-agent'; return 1; }
+    renew_agent_by_podman
+}
+
+start_agent() {
+    store_token || return 1
+    pull "$images_address-agent:$release_channel" || has_image "$images_address-agent:$release_channel" || return 1
+
+    if uses_quadlet; then
+        start_quadlet_agent || return 1
+    elif ! compose --profile agent up --detach --no-build --no-deps --pull never agent >/dev/null 2>&1; then
+        fail "The agent does not start. This shows the reason: docker compose --project-directory $FOLDER logs agent"
+
+        return 1
+    fi
+
+    if ! engine exec "$(container_of agent)" /monitor-agent check >/dev/null 2>&1 < /dev/null; then
+        fail "The agent runs, but the monitor does not take its token. Copy the token of the environment again and run: $(own_command) change --agent on"
+    fi
+}
+
+switch_agent() {
+    if ! touches agent || [[ "$AGENT" == own ]]; then
+        return 0
+    fi
+
+    if [[ "$AGENT" == off ]]; then
+        stop_agent
+    fi
+
+    put_files agent
+    ! uses_quadlet || units daemon-reload
+
+    if [[ "$AGENT" == on ]] && ! start_agent; then
+        note "$REASON"
+        HAS_PROBLEM=yes
+    fi
+}
+
+setup_link() {
+    local link
+    link="$(engine exec "$(container_of web)" php artisan monitor:setup-link --no-ansi --no-interaction 2>/dev/null < /dev/null | tail -n 1 || true)"
+    [[ "$link" =~ $link_pattern ]] && say "$link"
+}
+
+show_link() {
+    local link port
+    port="$(port_of "$HTTP")"
+
+    if link="$(setup_link)"; then
+        title 'Open this link to create the administrator. It works until one exists.'
+        say "  $GREEN$link$PLAIN"
+    else
+        title 'The monitor is ready'
+        say "  $GREEN$(public_address)$PLAIN"
+    fi
+
+    if [[ "$REACH" == host && -n "${SSH_CONNECTION:-}" ]]; then
+        say "  From your own computer, open a tunnel first: ssh -L $port:localhost:$port $(id -un)@$HOST_ADDRESS"
+    fi
+}
+
+find_firewall() {
+    local port
+    local -a ports
+
+    if [[ "$REACH" == host || "$PROXIES" == '*' ]]; then
+        return
+    fi
+
+    ports=("$(port_of "$HTTP")")
+
+    if [[ "$REACH" == domain ]]; then
+        ports+=("$(port_of "$HTTPS")")
+    fi
+
+    for port in "${ports[@]}"; do
+        if systemctl is-active --quiet firewalld 2>/dev/null; then
+            note "A firewall runs on this host. Open the port: sudo firewall-cmd --permanent --add-port=$port/tcp && sudo firewall-cmd --reload"
+        elif systemctl is-active --quiet ufw 2>/dev/null; then
+            note "A firewall runs on this host. Open the port: sudo ufw allow $port/tcp"
+        fi
+    done
+}
+
+explain_key() {
+    local command="grep ^APP_KEY= $SETTINGS"
+
+    if uses_quadlet; then
+        command="podman secret inspect --showsecret --format '{{.SecretData}}' monitor-app-key"
+    fi
+
+    note "Keep a copy of the key with your backups, away from this host. This shows it: $command"
+}
+
+show_notes() {
+    local text
+
+    if [[ ${#NOTES[@]} -eq 0 ]]; then
+        return
+    fi
+
+    if [[ "$HAS_PROBLEM" == yes ]]; then
+        title 'The monitor works, and one part still needs you'
+    else
+        title 'Good to know'
+    fi
+
+    for text in "${NOTES[@]}"; do
+        say "  $text"
+    done
+}
+
+offer_version() {
+    local present
+    present="$(image_version "$server_image")"
+
+    if [[ ! "$setup_version" =~ $version_pattern ]]; then
+        return
+    fi
+
+    if [[ ! "$present" =~ $version_pattern ]]; then
+        note "A version built on this host runs. Change to the release: $program_folder/monitor-updater update $setup_version"
+    elif is_newer "$setup_version" "$present"; then
+        note "Version $present runs and $setup_version is out. Install it in the browser or here: $program_folder/monitor-updater update"
+    fi
+}
+
+finish_unchanged() {
+    if [[ "$DRY" == no ]]; then
+        install_program
+        record installed
+        forget_answers
+    fi
+
+    title 'Everything is as you want it. Nothing was changed.'
+    offer_version
+    show_link
+    show_notes
+}
+
+apply() {
+    install_program
+    save_answers
+    say ''
+
+    if ! prepare_server; then
+        if is_installed; then
+            forget_answers
+        fi
+
+        report_failure "$REASON" "Nothing was changed. Run the same command again when the reason is gone. $program_folder/monitor-setup is ready for it."
+    fi
+
+    switch_server
+    switch_updater
+    switch_agent
+    record installed
+    forget_answers
+    keep_running_after_sign_out
+    find_firewall
+    offer_version
+
+    if ! is_installed; then
+        explain_key
+    fi
+
+    show_link
+    show_notes
+    [[ "$HAS_PROBLEM" == no ]]
+}
+
+install_or_change() {
+    [[ "$images_address" != @* ]] || stop_with 'This is the source of the program. Take install.sh from the page of a release.'
+    lock
+    find_installation
+
+    if [[ "$COMMAND" == change ]] && ! is_installed && [[ "$FOUND" != unfinished ]]; then
+        stop_with "The monitor is not installed here. Install it with $(own_command) install."
+    fi
+
+    check_folders
+    read_installation
+    look_at_host
+    show_host
+    show_found
+    check_keys
+    read_answers
+    settle_reach
+    settle_updater
+    settle_agent
+    check_user_range
+    check_ports
+    check_domain
+    render
+
+    if [[ ${#TOUCHED[@]} -eq 0 ]]; then
+        finish_unchanged
+
+        return
+    fi
+
+    show_plan
+
+    if [[ "$DRY" == yes ]]; then
+        title 'This was a dry run. Nothing was changed.'
+        show_notes
+
+        return
+    fi
+
+    if [[ "$HAS_OPTIONS" == no || "$FOUND" == handmade ]] && ! confirm 'Go on' on; then
+        stop_with 'Nothing was changed.'
+    fi
+
+    apply
+}
+
+need_installation() {
+    find_installation
+    read_installation
+
+    if [[ "$FOUND" == data ]]; then
+        say 'The data of the monitor is kept on this host, and the monitor is not installed.' >&2
+    fi
+
+    if [[ "$FOUND" == nothing || "$FOUND" == data ]]; then
+        stop_with "Install the monitor with $(own_command) install."
+    fi
+}
+
+role_state() {
+    if is_running "$1"; then
+        say running
+    else
+        say "${RED}stopped$PLAIN"
+    fi
+}
+
+backup_folder() {
+    local folder
+    folder="$(read_value "$updater_config" BACKUP_FOLDER)"
+    [[ "$folder" == /?* ]] || folder="$data_folder/backups"
+    say "$folder"
+}
+
+show_status() {
+    local role is_healthy=yes backups
+    need_installation
+
+    if [[ "$FOUND" == unfinished ]]; then
+        say "${RED}An earlier run stopped in the middle.$PLAIN Finish it with $(own_command) install."
+    fi
+
+    title "The monitor $(image_version "$server_image")"
+    fact Address "$(public_address), $(describe_reach "$REACH")"
+
+    for role in database web worker scheduler; do
+        fact "${role^}" "$(role_state "$role")"
+        is_running "$role" || is_healthy=no
+    done
+
+    if answers; then
+        fact Answers yes
+    else
+        fact Answers "${RED}no$PLAIN"
+        is_healthy=no
+    fi
+
+    fact Updater "$UPDATER"
+
+    if [[ "$AGENT" == on ]]; then
+        fact Agent "$(role_state agent)"
+    else
+        fact Agent "$(describe_agent)"
+    fi
+
+    backups="$(backup_folder)"
+    fact Settings "$SETTINGS"
+    fact Backups "$(find "$backups" -maxdepth 1 -name 'monitor-*.dump' 2>/dev/null | wc -l) in $backups"
+
+    if [[ "$is_healthy" == yes ]]; then
+        return
+    fi
+
+    say ''
+
+    if uses_quadlet; then
+        say 'This shows what happened: journalctl --user --lines 50 --unit monitor-web --unit monitor-worker --unit monitor-scheduler --unit monitor-database'
+    else
+        say "This shows what happened: docker compose --project-directory $FOLDER logs --tail 50"
+    fi
+
+    say "This starts it again: $(own_command) install"
+
+    return 1
+}
+
+print_link() {
+    need_installation
+    is_running web || stop_with "The monitor does not run. Start it with $(own_command) install."
+
+    if ! setup_link; then
+        say "An administrator exists already. Sign in at $(public_address)" >&2
+
+        return 1
+    fi
+}
+
+remove_units() {
+    local source name
+
+    for source in "$files"/quadlet/*; do
+        name="$(basename "$source")"
+
+        if [[ "$name" == *.socket ]]; then
+            delete_file "$unit_folder/$name"
+        else
+            delete_file "$FOLDER/$name"
+        fi
+    done
+
+    if [[ "$AGENT" == on ]]; then
+        delete_file "$FOLDER/monitor-agent.container"
+        delete_file "$agent_config"
+    fi
+
+    rmdir "$FOLDER" 2>/dev/null || true
+
+    for name in network database-volume certificates-volume; do
+        units stop "monitor-$name.service" 2>/dev/null || true
+    done
+
+    units daemon-reload
+    engine network rm monitor >/dev/null 2>&1 || true
+}
+
+erase_data() {
+    local name backups
+    backups="$(backup_folder)"
+
+    for name in database certificates; do
+        if has_volume "$name" && ! engine volume rm "$(volume_name "$name")" >/dev/null 2>&1; then
+            fail "The volume $(volume_name "$name") cannot be deleted, because something still uses it. Stop that and run the same command again."
+
+            return 1
+        fi
+    done
+
+    if [[ "$AGENT" != own ]] && uses_quadlet; then
+        engine volume rm monitor-agent-state >/dev/null 2>&1 || true
+        engine secret rm monitor-agent-token >/dev/null 2>&1 || true
+    elif ! uses_quadlet; then
+        engine volume rm "$(volume_name agent)" >/dev/null 2>&1 || true
+    fi
+
+    if uses_quadlet; then
+        engine secret rm monitor-app-key monitor-database-password >/dev/null 2>&1 || true
+    fi
+
+    for name in current previous candidate; do
+        engine image rm "localhost/monitor-server:$name" >/dev/null 2>&1 || true
+    done
+
+    find "$backups" -maxdepth 1 -type f -name 'monitor-*.dump*' -delete 2>/dev/null || true
+    rmdir "$backups" 2>/dev/null || true
+
+    for name in "$SETTINGS" "$record_file" "$updater_config" "$answers_file" "$program_folder/monitor-updater" "$program_folder/monitor-setup"; do
+        delete_file "$name"
+    done
+
+    if [[ "$FOLDER" == "$config_folder" ]]; then
+        delete_file "$FOLDER/compose.yaml"
+    fi
+
+    delete_own_folder "$data_folder/before-setup"
+    delete_own_folder "$installed_files"
+    rmdir "$config_folder" "$data_folder" 2>/dev/null || true
+}
+
+confirm_removal() {
+    if [[ "$ERASE" == no || "$YES" == yes ]]; then
+        confirm 'Go on' off || stop_with 'Nothing was changed.'
+
+        return
+    fi
+
+    [[ "$HAS_TERMINAL" == yes ]] || stop_with 'There is no terminal to ask. Add --yes to delete the data. Nothing was changed.'
+    prompt 'Write delete to go on' ''
+    [[ "$ANSWER" == delete ]] || stop_with 'Nothing was changed.'
+}
+
+remove() {
+    lock
+    find_installation
+    read_installation
+    [[ "$FOUND" != nothing ]] || stop_with 'The monitor is not installed here.'
+    [[ "$FOUND" != data || "$ERASE" == yes ]] || stop_with "The monitor is removed already and its data is kept. Delete the data as well with $(own_command) remove --data."
+    title 'This will be removed'
+    fact Programs 'the monitor, its updater and its agent'
+
+    if [[ "$ERASE" == yes ]]; then
+        fact Data "${RED}all collected data, the keys and the backups in $(backup_folder), forever$PLAIN"
+    else
+        fact Kept 'the database, the keys, the settings and the backups'
+    fi
+
+    if [[ "$DRY" == yes ]]; then
+        title 'This was a dry run. Nothing was changed.'
+
+        return
+    fi
+
+    confirm_removal
+    stop_updater
+    delete_file "$unit_folder/monitor-updater.timer"
+    delete_file "$unit_folder/monitor-updater.service"
+    [[ "$AGENT" == own ]] || stop_agent
+    stop_server
+    ! uses_quadlet || remove_units
+    close_attempt
+
+    if [[ "$ERASE" == yes ]]; then
+        erase_data || stop_with "$REASON"
+        title 'The monitor and its data are gone.'
+
+        return
+    fi
+
+    record removed
+    title 'The monitor is removed and its data is kept.'
+    say "  Install it again on the same data: $(own_command) install"
+    say "  Delete the data as well: $(own_command) remove --data"
+}
+
+main() {
+    read_options "$@"
+    choose_colours
+    prepare_environment
+    files="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+    readonly files
+
+    case "$COMMAND" in
+        version) say "$setup_version" ;;
+        help | --help) usage ;;
+        install | change | status | link | remove)
+            trap clean_up EXIT
+            trap interrupted INT TERM HUP
+            open_terminal
+            ;;
+        *) stop_with "The command $(plain "$COMMAND") is unknown. $(own_command) help lists all of them." ;;
+    esac
+
+    case "$COMMAND" in
+        install | change) install_or_change ;;
+        status) show_status ;;
+        link) print_link ;;
+        remove) remove ;;
+    esac
+}
+
+main "$@"
+exit

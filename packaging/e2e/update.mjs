@@ -111,7 +111,7 @@ async function prepareInstallation(installation) {
     await installation.install(imageOf(1));
     const browser = new Browser(installation.url);
     await browser.expect('GET', '/api/v1/session');
-    await browser.expect('POST', '/api/v1/setup', { ...OWNER, password_confirmation: OWNER.password });
+    await browser.createOwner(OWNER, installation.setupCode);
     const session = await browser.expect('GET', '/api/v1/session');
     const workspace = `/api/v1/workspaces/${session.workspaces[0].slug}`;
     const project = await browser.expect('POST', `${workspace}/projects`, { name: 'Shop', platform: 'other', observeOnly: true });

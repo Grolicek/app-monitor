@@ -1,0 +1,14 @@
+FROM quay.io/podman/stable:latest
+RUN dnf install --assumeyes --setopt=install_weak_deps=False systemd dbus-broker docker-cli docker-compose curl python3 iproute procps-ng diffutils util-linux findutils tzdata \
+    && dnf clean all \
+    && useradd --create-home --uid 2000 person \
+    && printf 'person:1:1999\nperson:2001:63535\n' | tee /etc/subuid > /etc/subgid \
+    && mkdir --parents /var/lib/systemd/linger \
+    && touch /var/lib/systemd/linger/person /etc/containers/nodocker \
+    && ln --symbolic --force /usr/share/zoneinfo/Europe/Bratislava /etc/localtime \
+    && systemctl mask systemd-resolved.service systemd-networkd.service console-getty.service systemd-logind-varlink.socket
+COPY registries.conf /etc/containers/registries.conf.d/900-proof.conf
+COPY containers.conf /etc/containers/containers.conf.d/900-proof.conf
+COPY terminal.py /usr/local/lib/terminal.py
+STOPSIGNAL SIGRTMIN+3
+CMD ["/usr/sbin/init"]
