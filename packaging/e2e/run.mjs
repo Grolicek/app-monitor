@@ -116,7 +116,7 @@ async function prove(installation) {
             const link = new URL(invited.inviteUrl);
             const person = new Browser(baseUrl);
             await person.expect('GET', '/api/v1/session');
-            await person.expect('POST', `/api/v1${link.pathname}${link.search}`, { name, password: OWNER.password });
+            await person.expect('POST', `/api/v1${link.pathname}${link.search}`, { name, password: OWNER.password, password_confirmation: OWNER.password });
             await person.expect('GET', '/api/v1/session');
             await person.expect('POST', '/api/v1/live');
             const stream = new LiveStream();
