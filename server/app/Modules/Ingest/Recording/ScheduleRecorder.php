@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Ingest\Recording;
 
+use App\Core\Enums\ChangedPart;
+use App\Core\Events\EnvironmentChanged;
 use App\Models\Environment;
 use App\Models\ScheduledTask;
 use App\Modules\Ingest\Reading\Fields;
@@ -11,6 +13,7 @@ use App\Modules\Ingest\Reading\Redactor;
 use App\Modules\Ingest\Reading\TaskIdentity;
 use App\Modules\Ingest\Storage\GroupHash;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -19,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  */
 final readonly class ScheduleRecorder
 {
-    public function __construct(private Redactor $redactor) {}
+    public function __construct(private Redactor $redactor, private Dispatcher $events) {}
 
     public function record(Environment $environment, Fields $report): int
     {
@@ -38,6 +41,7 @@ final readonly class ScheduleRecorder
             $this->save($environment, $tasks);
             $environment->scheduledTasks()->whereNotIn('group_hash', array_keys($tasks))->delete();
         });
+        $this->events->dispatch(new EnvironmentChanged($environment->id, ChangedPart::Schedule));
 
         return count($tasks);
     }

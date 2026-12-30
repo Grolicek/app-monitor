@@ -23,6 +23,11 @@ derive_address() {
     fi
 }
 
+derive_live_keys() {
+    read -r MONITOR_LIVE_PUBLISHER_KEY MONITOR_LIVE_SUBSCRIBER_KEY < <(php "$library/live-keys.php")
+    export MONITOR_LIVE_PUBLISHER_KEY MONITOR_LIVE_SUBSCRIBER_KEY
+}
+
 prepare() {
     require_key
     derive_address
@@ -35,6 +40,7 @@ prepare() {
 case "${1:-web}" in
     web)
         prepare
+        derive_live_keys
         exec frankenphp run --config /etc/caddy/Caddyfile
         ;;
     worker)

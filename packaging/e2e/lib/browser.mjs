@@ -35,6 +35,10 @@ export class Browser {
         return answer.body?.data ?? answer.body;
     }
 
+    cookie(name) {
+        return this.#cookies.get(name);
+    }
+
     #remember(cookies) {
         for (const cookie of cookies) {
             const [pair] = cookie.split(';');

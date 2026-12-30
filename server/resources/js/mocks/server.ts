@@ -193,6 +193,10 @@ export function answer(scenario: MockScenario, url: URL, init: RequestInit): Res
         return sessionFor(scenario);
     }
 
+    if (url.pathname === '/api/v1/live') {
+        return json({ data: { url: '/', renewAfterSeconds: 120 } });
+    }
+
     if (url.pathname.startsWith('/api/v1/invitations/')) {
         return method === 'GET'
             ? record({

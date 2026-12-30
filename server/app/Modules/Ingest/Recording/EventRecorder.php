@@ -6,7 +6,10 @@ namespace App\Modules\Ingest\Recording;
 
 use App\Core\Contracts\EventStore;
 use App\Core\Data\IncomingEvent;
+use App\Core\Enums\ChangedPart;
+use App\Core\Events\EnvironmentChanged;
 use App\Models\Environment;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,6 +22,7 @@ final readonly class EventRecorder
         private EventStore $store,
         private TaskRunRecorder $taskRuns,
         private ReleaseRecorder $releases,
+        private Dispatcher $events,
     ) {}
 
     /**
@@ -32,6 +36,10 @@ final readonly class EventRecorder
             DB::afterCommit(function () use ($environment, $passage): void {
                 rescue(fn () => $this->releases->notice($environment, $passage->versions()));
             });
+
+            if ($stored > 0) {
+                $this->events->dispatch(new EnvironmentChanged($environment->id, ChangedPart::Traffic));
+            }
 
             return $stored + $passage->starts();
         });

@@ -12,6 +12,7 @@ PublishPort=127.0.0.1:8080:8080
 Volume=monitor-certificates.volume:/data
 EnvironmentFile=%h/.config/monitor/server.env
 Environment=DB_HOST=monitor-database
+Environment=MONITOR_LIVE_HUB=http://monitor-web:8082/.well-known/mercure
 Environment=DB_DATABASE=monitor
 Environment=DB_USERNAME=monitor
 Secret=monitor-app-key,type=env,target=APP_KEY

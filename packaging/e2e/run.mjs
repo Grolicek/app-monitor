@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { Browser } from './lib/browser.mjs';
 import { memoryOf, podman } from './lib/containers.mjs';
 import { Installation } from './lib/installation.mjs';
+import { LiveStream } from './lib/live.mjs';
 import { assert, finish, pause, requiredStep, say, step, waitFor } from './lib/report.mjs';
 
 const REPOSITORY = fileURLToPath(new URL('../../', import.meta.url));
@@ -79,6 +80,29 @@ async function prove(installation) {
         assert(test?.isSigned, 'The test message did not arrive with a valid signature');
 
         return 'The test message arrived with a valid signature';
+    });
+
+    await step('An open page hears of an event within a second and a stranger hears nothing', async () => {
+        const baseUrl = await installation.webUrl();
+        await browser.expect('POST', '/api/v1/live');
+        const stream = new LiveStream();
+        const stranger = new LiveStream();
+        const statuses = [await stream.open(baseUrl, browser.cookie('monitor_live')), await stranger.open(baseUrl)];
+        assert(statuses.join() === '200,401', `The streams answered ${statuses.join(' and ')}`);
+
+        const sentAt = performance.now();
+        const answer = await fetch(`${baseUrl}/api/v1/ingest/events`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${environment.token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ events: [{ type: 'log', name: 'Live proof', occurredAt: new Date().toISOString() }] }),
+        });
+        assert(answer.ok, `The event answered ${answer.status}`);
+        await pause(1000);
+        stream.close();
+        const signal = stream.signals.find((found) => found.parts.includes('traffic'));
+        assert(signal !== undefined, 'No signal arrived');
+
+        return `The signal arrived after ${Math.round(signal.receivedAt - sentAt)} ms`;
     });
 
     await requiredStep('The application connects through the agent', async () => {

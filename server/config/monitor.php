@@ -44,6 +44,11 @@ return [
         'token' => env('MONITOR_HEALTH_TOKEN'),
     ],
 
+    'live' => [
+        'hub' => env('MONITOR_LIVE_HUB'),
+        'key' => env('MONITOR_LIVE_KEY'),
+    ],
+
     'watchdog_url' => env('MONITOR_WATCHDOG_URL'),
 
     'network' => [

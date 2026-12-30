@@ -35,7 +35,7 @@ export class Installation {
         await Promise.all(ROLES.map((role) => this.#start(role, [
             ...(role === 'web' ? ['--publish', `${LOCAL_ONLY}8080`] : []),
             '--read-only', '--cap-drop', 'all', '--security-opt', 'no-new-privileges', '--env', `APP_KEY=${this.#key}`,
-            '--env', 'APP_URL=http://web:8080', '--env', 'DB_HOST=database', '--env', 'DB_DATABASE=monitor',
+            '--env', 'APP_URL=http://web:8080', '--env', 'MONITOR_LIVE_HUB=http://web:8082/.well-known/mercure', '--env', 'DB_HOST=database', '--env', 'DB_DATABASE=monitor',
             '--env', 'DB_USERNAME=monitor', '--env', `DB_PASSWORD=${this.#databasePassword}`,
             this.#images.server, role,
         ])));

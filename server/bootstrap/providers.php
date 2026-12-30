@@ -9,6 +9,7 @@ use App\Modules\Checks\ChecksServiceProvider;
 use App\Modules\Export\ExportServiceProvider;
 use App\Modules\Ingest\IngestServiceProvider;
 use App\Modules\Issues\IssuesServiceProvider;
+use App\Modules\Live\LiveServiceProvider;
 use App\Modules\Mail\MailServiceProvider;
 use App\Modules\Problems\ProblemsServiceProvider;
 use App\Modules\SelfCheck\SelfCheckServiceProvider;
@@ -25,5 +26,6 @@ return [
     ChecksServiceProvider::class,
     IssuesServiceProvider::class,
     ExportServiceProvider::class,
+    LiveServiceProvider::class,
     ApiServiceProvider::class,
 ];

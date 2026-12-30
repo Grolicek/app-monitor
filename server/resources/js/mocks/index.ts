@@ -1,4 +1,6 @@
 import { useTransport } from '@/api/client';
+import { useStreamSource } from '@/composables/useLive';
+import { openMockStream } from './live';
 import { answer, type MockScenario } from './server';
 
 const LATENCY_MS = 60;
@@ -9,6 +11,7 @@ export function installMock(): void {
         'broken') as MockScenario;
     sessionStorage.setItem('scenario', scenario);
 
+    useStreamSource(openMockStream);
     useTransport(async (url, init) => {
         await new Promise((resolve) => setTimeout(resolve, LATENCY_MS));
 

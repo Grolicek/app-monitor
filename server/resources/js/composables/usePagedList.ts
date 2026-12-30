@@ -2,6 +2,7 @@ import { useInfiniteQuery, keepPreviousData } from '@tanstack/vue-query';
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import type { WorkspaceApi } from '@/api/endpoints';
 import type { Page } from '@/api/types';
+import { intervalOf } from './usePolling';
 import { useWorkspace } from './useWorkspace';
 
 interface PagedOptions<T, M> {
@@ -17,7 +18,7 @@ export function usePagedList<T, M = object>(options: PagedOptions<T, M>) {
         queryFn: ({ pageParam, signal }) => options.load(api.value, pageParam, signal),
         initialPageParam: null as string | null,
         getNextPageParam: (page) => page.meta.nextCursor,
-        refetchInterval: options.every,
+        refetchInterval: intervalOf(options.every),
         placeholderData: keepPreviousData,
         enabled: computed(() => slug.value !== ''),
     });

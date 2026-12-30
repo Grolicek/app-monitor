@@ -53,7 +53,7 @@ COPY --from=application /usr/local/etc/php/conf.d /usr/local/etc/php/conf.d
 COPY --from=application /usr/local/bin/frankenphp /usr/local/bin/frankenphp
 COPY packaging/container/php.ini /usr/local/etc/php/php.ini
 COPY packaging/container/Caddyfile /etc/caddy/Caddyfile
-COPY packaging/container/entrypoint.sh packaging/container/scheduler.sh packaging/container/health.php packaging/container/migrate.php /usr/local/lib/monitor/
+COPY packaging/container/entrypoint.sh packaging/container/scheduler.sh packaging/container/health.php packaging/container/migrate.php packaging/container/live-keys.php /usr/local/lib/monitor/
 COPY --from=application /app /app
 RUN ldconfig && php --version && frankenphp version
 ENV APP_ENV=production \

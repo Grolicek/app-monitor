@@ -22,9 +22,28 @@
 	}
 }
 
+(hub) {
+	name live
+	transport local
+	cookie_name monitor_live
+	resource_identifier https://monitor.invalid/live
+	heartbeat 25s
+	drain_timeout 1s
+	subscription_limits 2000 20 0
+}
+
 (application) {
 	root /app/server/public
-	encode zstd br gzip
+	@compressible not path /.well-known/mercure
+	encode @compressible zstd br gzip
+	mercure {
+		import hub
+		issuer monitor {
+			subscriber {
+				jwt {env.MONITOR_LIVE_SUBSCRIBER_KEY}
+			}
+		}
+	}
 	request_body {
 		max_size 26MB
 	}
@@ -43,4 +62,27 @@
 http://127.0.0.1:8081 {
 	bind 127.0.0.1
 	import application
+}
+
+http://:8082 {
+	@signal {
+		method POST
+		path /.well-known/mercure
+	}
+	handle @signal {
+		mercure {
+			import hub
+			issuer monitor {
+				publisher {
+					jwt {env.MONITOR_LIVE_PUBLISHER_KEY}
+				}
+				subscriber {
+					jwt {env.MONITOR_LIVE_SUBSCRIBER_KEY}
+				}
+			}
+		}
+	}
+	handle {
+		respond 404
+	}
 }

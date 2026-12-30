@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Modules\Ingest\Recording;
 
+use App\Core\Enums\ChangedPart;
+use App\Core\Events\EnvironmentChanged;
 use App\Models\Environment;
 use App\Modules\Ingest\Reading\Fields;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Saves the sizes of the queues and the signs of life of their workers.
  */
-final class QueueRecorder
+final readonly class QueueRecorder
 {
     private const string UPSERT = <<<'SQL'
         with report as (
@@ -47,6 +50,8 @@ final class QueueRecorder
         )
         SQL;
 
+    public function __construct(private Dispatcher $events) {}
+
     public function record(Environment $environment, Fields $report): int
     {
         if (! $report->has('queues') && ! $report->has('heartbeats')) {
@@ -69,6 +74,7 @@ final class QueueRecorder
             'environment' => $environment->id,
             'queues' => json_encode(array_values($queues), JSON_THROW_ON_ERROR),
         ]);
+        $this->events->dispatch(new EnvironmentChanged($environment->id, ChangedPart::Queues));
 
         return count($queues);
     }

@@ -9,6 +9,7 @@ x-server: &server
   environment: &server-environment
     APP_KEY: ${APP_KEY:?Create one with the command in docs/install.md}
     DB_HOST: database
+    MONITOR_LIVE_HUB: ${MONITOR_LIVE_HUB-http://web:8082/.well-known/mercure}
     DB_DATABASE: monitor
     DB_USERNAME: monitor
     DB_PASSWORD: ${DB_PASSWORD:?Set a password for the database}

@@ -15,7 +15,7 @@ use Illuminate\Contracts\Cache\Repository;
 
 final readonly class WorkspaceOverview
 {
-    private const int CACHE_SECONDS = 10;
+    private const int CACHE_SECONDS = 1;
 
     private const int SHOWN_PROBLEMS = 10;
 
