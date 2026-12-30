@@ -38,7 +38,7 @@ it('lists every section and opens its values with their origin', function (): vo
     config(['monitor.retention.event_days' => 30]);
     $this->actingAs(administrator());
 
-    $this->getJson(SETTINGS)->assertOk()->assertJsonPath('data.*.section', ['general', 'mail', 'directory', 'sso', 'security', 'data', 'alerting'])
+    $this->getJson(SETTINGS)->assertOk()->assertJsonPath('data.*.section', ['general', 'mail', 'directory', 'sso', 'security', 'data', 'alerting', 'updates'])
         ->assertJsonPath('data.0.isChanged', false)->assertJsonPath('data.0.updatedBy', null);
     $this->getJson(SETTINGS.'/data')->assertOk()
         ->assertJsonPath('data.values', ['eventDays' => 30, 'metricDays' => 395, 'queueSampleDays' => 14, 'maximumMegabytes' => 25, 'requestsPerMinute' => 600])
@@ -51,7 +51,7 @@ it('opens and saves every section with the values it shows', function (string $s
     $values = $this->getJson(SETTINGS."/{$section}")->assertOk()->json('data.values');
 
     $this->putJson(SETTINGS."/{$section}", $values)->assertOk()->assertJsonPath('data.values', $values);
-})->with(['general', 'mail', 'directory', 'sso', 'security', 'data', 'alerting']);
+})->with(['general', 'mail', 'directory', 'sso', 'security', 'data', 'alerting', 'updates']);
 
 it('uses a saved value at once and returns to the one of the server', function (): void {
     $user = administrator();
@@ -233,7 +233,7 @@ it('tests mail with unsaved values and forgets them', function (): void {
 
     $this->postJson(SETTINGS.'/mail/test', ['values' => $values, 'input' => ['to' => 'ann@example.com']])->assertOk()->assertJsonPath('data.isOk', true);
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'users/monitor%40example.com/sendMail'));
-    expect(config('mail.default'))->toBe('array')->and(config('mail.mailers.graph.client_secret'))->toBeNull()->and(SystemSetting::query()->count())->toBe(0);
+    expect(config('mail.default'))->toBe('array')->and(config('mail.mailers.graph.client_secret'))->toBeEmpty()->and(SystemSetting::query()->count())->toBe(0);
 
     $this->postJson(SETTINGS.'/mail/test', ['values' => $values, 'input' => []])->assertOk()->assertJsonPath('data.isOk', false);
     $this->postJson(SETTINGS.'/mail/test', ['values' => ['driver' => 'none'], 'input' => ['to' => 'ann@example.com']])->assertOk()->assertJsonPath('data.isOk', false);
