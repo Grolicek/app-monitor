@@ -1,0 +1,14 @@
+FROM docker.io/library/rust:1-alpine AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY src ./src
+RUN cargo build --release --locked --bin monitor-agent
+
+FROM scratch
+COPY --from=build /src/target/release/monitor-agent /monitor-agent
+USER 65532:65532
+EXPOSE 2407
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s CMD ["/monitor-agent", "status"]
+ENTRYPOINT ["/monitor-agent"]
+CMD ["run"]

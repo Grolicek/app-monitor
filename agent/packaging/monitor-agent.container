@@ -1,0 +1,31 @@
+[Unit]
+Description=Monitor agent
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=localhost/monitor-agent:latest
+ContainerName=monitor-agent
+Network=host
+Environment=MONITOR_HOST=%H
+Volume=%h/monitor-agent/config.toml:/etc/monitor-agent/config.toml:ro,Z
+Secret=monitor-agent-token,type=mount,target=shop-token,uid=65532,gid=65532,mode=0400
+ReadOnly=true
+ReadOnlyTmpfs=false
+DropCapability=all
+NoNewPrivileges=true
+PidsLimit=32
+PodmanArgs=--memory=64m
+HealthCmd=["/monitor-agent", "status"]
+HealthInterval=30s
+HealthTimeout=5s
+HealthStartPeriod=5s
+HealthOnFailure=kill
+StopTimeout=10
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

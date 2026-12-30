@@ -1,0 +1,38 @@
+server = "https://monitor.example.com"
+
+# ca_file = "/etc/monitor-agent/ca.pem"
+# host = "web-1"
+# log = "info"
+
+[relay]
+listen = "127.0.0.1:2407"
+# enabled = true
+# connections = 128
+# message_megabytes = 8
+# buffer_megabytes = 8
+# batch_seconds = 10
+
+[heartbeat]
+every_seconds = 60
+# name = "Agent web-1"
+
+[[applications]]
+name = "shop"
+token_env = "SHOP_TOKEN"
+
+# [[applications]]
+# name = "intranet"
+# token_file = "/run/secrets/intranet-token"
+
+[[services]]
+name = "Websocket hub"
+application = "shop"
+url = "http://127.0.0.1:6010/healthz"
+every_seconds = 30
+timeout_seconds = 5
+
+[[services]]
+name = "Queue puller"
+application = "shop"
+url = "http://localhost/healthz"
+socket = "/run/queue-puller/health.sock"
