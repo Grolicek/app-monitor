@@ -35,7 +35,7 @@ setPageTitle(() => t('nav.projects'));
 </script>
 
 <template>
-    <div class="page pt-9 pb-16 md:pt-12">
+    <div class="page pt-6 pb-14 md:pt-8">
         <PageHead :title="t('nav.projects')">
             <template v-if="isOwner" #actions>
                 <RouterLink :to="{ name: 'settings-projects', params: { workspace: slug } }" class="btn">{{
@@ -43,12 +43,12 @@ setPageTitle(() => t('nav.projects'));
                 }}</RouterLink>
             </template>
         </PageHead>
-        <QueryState :query="projects" class="mt-9">
+        <QueryState :query="projects" class="mt-6">
             <template #default="{ data }">
                 <EmptyState v-if="data.length === 0" :title="t('projects.none')" :text="t('projects.noneText')" />
                 <template v-else>
                     <StripSheet v-if="groupsOf(data).length > 0" :groups="groupsOf(data)" :shows-project="false" />
-                    <ul v-if="emptyOf(data).length > 0" class="mt-8 border-t border-line-strong">
+                    <ul v-if="emptyOf(data).length > 0" class="card-list mt-6">
                         <li
                             v-for="project in emptyOf(data)"
                             :key="project.id"

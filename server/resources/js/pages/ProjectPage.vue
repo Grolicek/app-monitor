@@ -34,7 +34,7 @@ setPageTitle(() => project.data.value?.name ?? t('nav.projects'));
 <template>
     <QueryState :query="project" is-page>
         <template #default="{ data }">
-            <div class="page space-y-11 pt-9 pb-16 md:pt-12">
+            <div class="page space-y-8 pt-6 pb-14 md:pt-8">
                 <PageHead
                     :title="data.name"
                     :crumbs="[{ label: t('nav.projects'), to: { name: 'projects', params: { workspace: slug } } }]"
@@ -52,7 +52,7 @@ setPageTitle(() => project.data.value?.name ?? t('nav.projects'));
                         >
                     </template>
                 </PageHead>
-                <p v-if="data.observeOnly" class="max-w-prose border-l-3 border-ink pl-4">
+                <p v-if="data.observeOnly" class="max-w-prose rounded-md bg-accent-wash px-4 py-3">
                     {{ t('projects.observingText') }}
                 </p>
                 <StripSheet
@@ -63,16 +63,16 @@ setPageTitle(() => project.data.value?.name ?? t('nav.projects'));
                 />
                 <EmptyState v-else :title="t('projects.noEnvironment')" :text="t('projects.noEnvironmentText')" />
                 <section aria-labelledby="problems">
-                    <h2 id="problems" class="border-b border-line-strong pb-2.5 text-xl font-semibold">
+                    <h2 id="problems" class="mb-3 text-xl font-semibold">
                         {{ t('projects.problems') }}
                     </h2>
                     <PagedState :list="problems" :lines="3">
                         <template #default="{ items }"
-                            ><ul>
+                            ><ul class="card overflow-clip">
                                 <ProblemRow v-for="problem in items" :key="problem.id" :problem="problem" /></ul
                         ></template>
                         <template #empty
-                            ><p class="py-4 text-ink-2">{{ t('projects.noProblems') }}</p></template
+                            ><p class="card px-5 py-4 text-ink-2">{{ t('projects.noProblems') }}</p></template
                         >
                     </PagedState>
                 </section>

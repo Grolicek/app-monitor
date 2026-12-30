@@ -13,7 +13,7 @@ const address = window.location.origin;
 <template>
     <div class="space-y-6">
         <template v-if="token">
-            <p class="border-l-3 border-ink pl-4 font-semibold">{{ t('connect.once') }}</p>
+            <p class="rounded-md bg-accent-wash px-4 py-3 font-semibold">{{ t('connect.once') }}</p>
             <CopyValue :label="t('zabbix.token')" :value="token" />
         </template>
         <ol class="list-decimal space-y-3 pl-5 marker:font-semibold">

@@ -120,7 +120,7 @@ setPageTitle(() => t('settings.channels'));
         <QueryState :query="channels" class="mt-7">
             <template #default="{ data }">
                 <EmptyState v-if="data.length === 0" :title="t('channel.none')" :text="t('channel.noneText')" />
-                <ul v-else class="border-t border-line-strong">
+                <ul v-else class="card-list">
                     <li
                         v-for="channel in data"
                         :key="channel.id"

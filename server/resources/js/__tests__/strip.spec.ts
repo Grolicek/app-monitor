@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeToBaseline, niceMaximum, nightBands, positionOf, stepPath, stripStart, thinOut } from '@/lib/strip';
+import { closeToBaseline, niceMaximum, nightBands, positionOf, curvePath, stripStart, thinOut } from '@/lib/strip';
 
 describe('the strip of 24 hours', () => {
     const start = stripStart(new Date('2026-05-04T07:20:00Z'));
@@ -23,16 +23,16 @@ describe('the strip of 24 hours', () => {
 });
 
 describe('chart geometry', () => {
-    it('draws one step for each value and closes it at the baseline', () => {
-        const path = stepPath([0, 5, 10], 10, 30, 20, 10);
+    it('draws a curve through the middle of each hour and closes it at the baseline', () => {
+        const path = curvePath([0, 5, 10], 10, 30, 20, 10);
 
-        expect(path).toBe('M0 20H10V15H20V10H30');
-        expect(closeToBaseline(path, 20)).toBe('M0 20H10V15H20V10H30V20H0Z');
+        expect(path).toBe('M0 20H5C8.33 20 11.67 16.67 15 15C18.33 13.33 21.67 10 25 10H30');
+        expect(closeToBaseline(path, 20)).toBe('M0 20H5C8.33 20 11.67 16.67 15 15C18.33 13.33 21.67 10 25 10H30V20H0Z');
     });
 
     it('survives an empty series and a series of zeros', () => {
-        expect(stepPath([], 0, 30, 20, 10)).toBe('');
-        expect(stepPath([0, 0], 0, 30, 20, 10)).toBe('M0 20H15V20H30');
+        expect(curvePath([], 0, 30, 20, 10)).toBe('');
+        expect(curvePath([0, 0], 0, 30, 20, 10)).toBe('M0 20H7.5C12.5 20 17.5 20 22.5 20H30');
     });
 
     it('keeps the peaks when it draws fewer steps', () => {

@@ -14,11 +14,11 @@ const visible = computed(() => props.facts.filter((fact) => fact.value));
 </script>
 
 <template>
-    <dl class="grid gap-x-8 border-t border-line-strong sm:grid-cols-2 lg:grid-cols-1">
+    <dl class="card px-4 py-1.5 md:px-5">
         <div
             v-for="fact in visible"
             :key="fact.label"
-            class="flex items-baseline justify-between gap-4 border-b border-line py-2"
+            class="flex items-baseline justify-between gap-4 border-b border-line py-2 last:border-b-0"
         >
             <dt class="flex-none text-sm text-ink-2">{{ fact.label }}</dt>
             <dd class="min-w-0 text-right break-words tnum">

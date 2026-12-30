@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { closeToBaseline, stepPath } from '@/lib/strip';
+import { closeToBaseline, curvePath } from '@/lib/strip';
 
 const WIDTH = 480;
 const HEIGHT = 60;
 const DAY = [3, 2, 2, 3, 2, 4, 7, 12, 21, 30, 36, 39, 37, 33, 38, 35, 29, 22, 17, 13, 10, 8, 6, 4];
 const values = [...DAY, ...DAY.map((value) => Math.round(value * 0.9)), ...DAY];
-const outline = stepPath(values, 40, WIDTH, HEIGHT - 1, HEIGHT - 6);
+const outline = curvePath(values, 40, WIDTH, HEIGHT - 1, HEIGHT - 6);
 </script>
 
 <template>

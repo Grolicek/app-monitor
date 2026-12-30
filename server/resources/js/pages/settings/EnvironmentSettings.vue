@@ -62,7 +62,7 @@ setPageTitle(() =>
                     },
                 ]"
             />
-            <div class="mt-7 border-t border-line-strong">
+            <div class="card-list mt-7">
                 <section class="settings-section" aria-labelledby="connection">
                     <h2 id="connection" class="text-xl font-semibold">{{ t('environment.connection') }}</h2>
                     <div>

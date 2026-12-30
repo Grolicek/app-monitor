@@ -59,9 +59,9 @@ function eventsOf(hash: string) {
 </script>
 
 <template>
-    <div class="space-y-11">
+    <div class="space-y-9">
         <section :aria-label="t(`groups.${words}.chart`)">
-            <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <RangePicker />
                 <p v-if="group" class="flex min-w-0 flex-wrap items-center gap-x-4">
                     <strong class="min-w-0 font-mono text-sm font-semibold break-all">{{
@@ -70,7 +70,7 @@ function eventsOf(hash: string) {
                     <button type="button" class="link" @click="set('group', null)">{{ t('groups.showAll') }}</button>
                 </p>
             </div>
-            <QueryState :query="metrics" :lines="4">
+            <QueryState :query="metrics" :lines="4" class="card px-4 py-4 md:px-6 md:py-5">
                 <template #default="{ data }">
                     <EmptyState
                         v-if="data.totals.count === 0"
@@ -163,7 +163,7 @@ function eventsOf(hash: string) {
                     </div>
                 </template>
                 <template #empty>
-                    <p class="border-t border-line-strong py-4 text-ink-2">
+                    <p class="card px-5 py-4 text-ink-2">
                         {{ search === '' ? t(`groups.${words}.none`) : t('groups.noMatch') }}
                     </p>
                 </template>

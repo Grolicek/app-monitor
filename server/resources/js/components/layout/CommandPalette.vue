@@ -114,6 +114,11 @@ watch(commands, () => {
 watch(term, () => {
     active.value = 0;
 });
+watch(isOpen, (opens) => {
+    if (opens) {
+        term.value = '';
+    }
+});
 
 function choose(command: Command | undefined): void {
     if (command === undefined) {
@@ -152,9 +157,9 @@ function navigate(event: KeyboardEvent): void {
 <template>
     <DialogRoot v-model:open="isOpen">
         <DialogPortal>
-            <DialogOverlay class="fixed inset-0 z-40 bg-[rgb(8_16_14/0.55)]" />
+            <DialogOverlay class="veil fixed inset-0 z-40 bg-(--veil)" />
             <DialogContent
-                class="appear-dialog fixed inset-x-3 top-3 z-50 mx-auto flex max-h-[min(34rem,85dvh)] max-w-xl flex-col overflow-hidden rounded-lg bg-sheet shadow-float sm:top-[12dvh]"
+                class="panel fixed inset-x-3 top-3 z-50 mx-auto flex max-h-[min(34rem,85dvh)] max-w-xl flex-col overflow-hidden rounded-xl bg-sheet shadow-float sm:top-[12dvh]"
                 :aria-describedby="undefined"
             >
                 <DialogTitle class="sr-only">{{ t('nav.search') }}</DialogTitle>
@@ -170,7 +175,7 @@ function navigate(event: KeyboardEvent): void {
                     :placeholder="t('palette.placeholder')"
                     autocomplete="off"
                     spellcheck="false"
-                    class="w-full flex-none border-b border-line bg-transparent px-5 py-4 text-lg outline-none placeholder:text-ink-3"
+                    class="w-full flex-none border-b border-line bg-transparent px-5 py-3.5 text-lg outline-none placeholder:text-ink-3"
                     @keydown="navigate"
                 />
                 <div
@@ -195,7 +200,7 @@ function navigate(event: KeyboardEvent): void {
                             :key="command.id"
                             role="option"
                             :aria-selected="index === active"
-                            class="flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-3 py-1.5"
+                            class="flex min-h-10 cursor-pointer items-center gap-3 rounded-sm px-3 py-1.5"
                             :class="index === active ? 'bg-sunken' : undefined"
                             @pointermove="active = index"
                             @click="choose(command)"

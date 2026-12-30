@@ -67,7 +67,7 @@ setPageTitle(() => project.data.value?.name ?? t('settings.projects'));
                     { label: t('settings.projects'), to: { name: 'settings-projects', params: { workspace: slug } } },
                 ]"
             />
-            <div class="mt-7 border-t border-line-strong">
+            <div class="card-list mt-7">
                 <section class="settings-section" aria-labelledby="environments">
                     <div>
                         <h2 id="environments" class="text-xl font-semibold">{{ t('project.environments') }}</h2>

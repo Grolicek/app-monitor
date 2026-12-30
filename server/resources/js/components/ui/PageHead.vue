@@ -12,7 +12,7 @@ defineProps<{ title: string; crumbs?: Crumb[] }>();
 </script>
 
 <template>
-    <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <div class="min-w-0">
             <nav v-if="crumbs && crumbs.length > 0" class="mb-1 text-ink-2" :aria-label="t('nav.path')">
                 <ol class="flex flex-wrap gap-x-2">
@@ -24,9 +24,9 @@ defineProps<{ title: string; crumbs?: Crumb[] }>();
                     </li>
                 </ol>
             </nav>
-            <h1 class="text-3xl font-semibold tracking-[-0.01em]"><slot name="mark" />{{ title }}</h1>
+            <h1 class="text-3xl font-semibold tracking-[-0.025em]"><slot name="mark" />{{ title }}</h1>
             <slot name="below" />
         </div>
-        <div v-if="$slots.actions" class="flex flex-wrap gap-3"><slot name="actions" /></div>
+        <div v-if="$slots.actions" class="flex flex-wrap gap-2"><slot name="actions" /></div>
     </div>
 </template>

@@ -11,7 +11,7 @@ const variables = computed(() => `MONITOR_SERVER=${window.location.origin}\nMONI
 
 <template>
     <div class="space-y-6">
-        <p class="border-l-3 border-ink pl-4 font-semibold">{{ t('connect.once') }}</p>
+        <p class="rounded-md bg-accent-wash px-4 py-3 font-semibold">{{ t('connect.once') }}</p>
         <CopyValue :label="t('connect.token')" :value="token" />
         <div>
             <CopyValue :label="t('connect.variables')" :value="variables" />

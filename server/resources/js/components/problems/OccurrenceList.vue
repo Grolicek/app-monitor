@@ -23,7 +23,7 @@ function detailsOf(event: EventSummary): string {
 </script>
 
 <template>
-    <ul class="border-t border-line-strong">
+    <ul class="card-list">
         <li
             v-for="event in visible"
             :key="event.id"

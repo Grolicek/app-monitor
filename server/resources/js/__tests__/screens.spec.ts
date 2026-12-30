@@ -39,7 +39,7 @@ describe('the overview', () => {
         await settle();
 
         expect(wrapper.get('h1').text()).toBe('2 critical problems');
-        expect(wrapper.get('section').classes()).toContain('field-critical');
+        expect(wrapper.get('section').attributes('data-tone')).toBe('critical');
         expect(wrapper.get('section a').attributes('href')).toBe('/acme/problem');
         wrapper.unmount();
     });
@@ -50,7 +50,7 @@ describe('the overview', () => {
         await settle();
 
         expect(wrapper.get('h1').text()).toBe('Everything is working');
-        expect(wrapper.find('.field-critical, .field-warning').exists()).toBe(false);
+        expect(wrapper.get('section').attributes('data-tone')).toBe('calm');
         wrapper.unmount();
     });
 });

@@ -18,7 +18,7 @@ function textOf(activity: ProblemActivity): string {
 </script>
 
 <template>
-    <ol class="border-t border-line-strong">
+    <ol class="card-list">
         <li
             v-for="activity in newestFirst"
             :key="activity.id"

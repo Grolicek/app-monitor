@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useText } from '@/i18n';
-import { closeToBaseline, stepPath, thinOut } from '@/lib/strip';
+import { closeToBaseline, curvePath, thinOut } from '@/lib/strip';
 
 const props = defineProps<{ samples: { measuredAt: string; waiting: number }[]; isTroubled: boolean }>();
 const WIDTH = 160;
@@ -15,7 +15,7 @@ const values = computed(() =>
     ),
 );
 const largest = computed(() => Math.max(...values.value, 0));
-const outline = computed(() => stepPath(values.value, largest.value, WIDTH, HEIGHT - 1, HEIGHT - 4));
+const outline = computed(() => curvePath(values.value, largest.value, WIDTH, HEIGHT - 1, HEIGHT - 4));
 </script>
 
 <template>

@@ -38,7 +38,7 @@ async function copy(): Promise<void> {
             <h2 id="trace" class="text-xl font-semibold">{{ t('trace.title') }}</h2>
             <button type="button" class="link" @click="copy">{{ t('trace.copy') }}</button>
         </div>
-        <ol class="mt-3 border-t border-line-strong">
+        <ol class="card-list mt-3">
             <li v-for="(part, position) in parts" :key="part.index" class="border-b border-line">
                 <details
                     v-if="part.kind === 'application' && part.frame.code"
@@ -61,7 +61,7 @@ async function copy(): Promise<void> {
                         </span>
                     </summary>
                     <div
-                        class="mb-4 overflow-x-auto rounded-md bg-sheet py-3 font-mono text-sm"
+                        class="mb-4 overflow-x-auto rounded-md bg-sunken py-3 font-mono text-sm"
                         tabindex="0"
                         role="region"
                         :aria-label="t('trace.codeOf', { file: part.frame.file })"
@@ -115,12 +115,16 @@ async function copy(): Promise<void> {
                         </svg>
                         {{ counted('trace.library', part.frames.length) }}
                     </button>
-                    <ol v-if="openLibraries.has(part.index)" class="space-y-2 pb-4 pl-5 font-mono text-sm text-ink-2">
-                        <li v-for="(frame, offset) in part.frames" :key="offset">
-                            <span class="block break-all">{{ frame.file }}</span>
-                            <span class="block break-all text-ink-3">{{ frame.source }}</span>
-                        </li>
-                    </ol>
+                    <Transition name="fold">
+                        <div v-if="openLibraries.has(part.index)">
+                            <ol class="space-y-2 pb-4 pl-5 font-mono text-sm text-ink-2">
+                                <li v-for="(frame, offset) in part.frames" :key="offset">
+                                    <span class="block break-all">{{ frame.file }}</span>
+                                    <span class="block break-all text-ink-3">{{ frame.source }}</span>
+                                </li>
+                            </ol>
+                        </div>
+                    </Transition>
                 </template>
             </li>
         </ol>

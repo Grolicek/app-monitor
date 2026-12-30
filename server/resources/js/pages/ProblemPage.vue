@@ -53,9 +53,7 @@ const members = usePolling({
 const isMuteOpen = ref(false);
 const showsAllEvents = ref(false);
 const isUrgent = computed(() => problem.value?.state === 'open');
-const fieldClass = computed(() =>
-    problem.value !== undefined && isUrgent.value ? `field-${problem.value.severity}` : '',
-);
+const tone = computed(() => (problem.value !== undefined && isUrgent.value ? problem.value.severity : 'neutral'));
 const backTo = computed(() => {
     const previous = window.history.state?.back;
 
@@ -151,16 +149,16 @@ function goBack(): void {
 <template>
     <QueryState :query="query" :lines="8" is-page>
         <template #default="{ data }">
-            <header :class="fieldClass">
-                <div class="page pt-6 pb-8 md:pt-8 md:pb-10">
-                    <a
-                        :href="`/${slug}/problems`"
-                        class="inline-flex min-h-8 items-center gap-2 text-ink-2 no-underline hover:text-ink hover:underline"
-                        @click.prevent="goBack"
-                    >
-                        <ArrowLeft :size="16" aria-hidden="true" />{{ t('nav.problems') }}
-                    </a>
-                    <p class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <div class="page pt-4 md:pt-5">
+                <a
+                    :href="`/${slug}/problems`"
+                    class="inline-flex min-h-8 items-center gap-2 text-ink-2 no-underline hover:text-ink hover:underline"
+                    @click.prevent="goBack"
+                >
+                    <ArrowLeft :size="16" aria-hidden="true" />{{ t('nav.problems') }}
+                </a>
+                <header class="verdict mt-2 px-4 py-5 md:px-6 md:py-6" :data-tone="tone">
+                    <p class="flex flex-wrap items-center gap-x-4 gap-y-1">
                         <StatusMark
                             :status="markOf(data)"
                             :label="t(`severity.${data.severity}`)"
@@ -182,7 +180,7 @@ function goBack(): void {
                         <strong class="font-semibold text-ink">{{ placeName(data) }}</strong>,
                         {{ data.service?.name ?? known(`kind.${data.kind}`, data.kind) }}
                     </p>
-                    <div v-if="data.can.act || data.issue" class="mt-6 flex flex-wrap gap-3">
+                    <div v-if="data.can.act || data.issue" class="mt-5 flex flex-wrap gap-2">
                         <template v-if="data.can.act">
                             <button
                                 v-if="data.state === 'open'"
@@ -247,13 +245,10 @@ function goBack(): void {
                             {{ t('problem.proposeFix') }}
                         </button>
                     </div>
-                </div>
-            </header>
-            <div
-                class="page grid gap-x-14 gap-y-10 pt-8 pb-16 lg:grid-cols-[minmax(0,1fr)_19rem]"
-                :class="fieldClass === '' ? 'border-t border-line' : undefined"
-            >
-                <div class="min-w-0 space-y-11">
+                </header>
+            </div>
+            <div class="page grid gap-x-8 gap-y-9 pt-8 pb-14 lg:grid-cols-[minmax(0,1fr)_19rem]">
+                <div class="min-w-0 space-y-9">
                     <RouterLink
                         v-if="data.parent"
                         :to="{ name: 'problem', params: { workspace: slug, problem: data.parent.id } }"
@@ -262,15 +257,21 @@ function goBack(): void {
                     >
                     <section v-if="data.context.message" aria-labelledby="message">
                         <h2 id="message" class="text-xl font-semibold">{{ t('problem.message') }}</h2>
-                        <p class="mt-2 font-mono text-sm leading-6 break-words whitespace-pre-wrap">
+                        <p
+                            class="card mt-3 px-4 py-3.5 font-mono text-sm leading-6 break-words whitespace-pre-wrap md:px-5"
+                        >
                             <span v-if="data.context.exceptionClass" class="block text-ink-2">{{
                                 data.context.exceptionClass
                             }}</span>{{ data.context.message }}
                         </p>
                     </section>
                     <section v-if="data.histogram.some((slot) => slot.count > 0)" aria-labelledby="histogram">
-                        <h2 id="histogram" class="mb-1 text-xl font-semibold">{{ t('problem.histogram') }}</h2>
-                        <OccurrenceChart :histogram="data.histogram" :severity="data.severity" />
+                        <h2 id="histogram" class="mb-3 text-xl font-semibold">{{ t('problem.histogram') }}</h2>
+                        <OccurrenceChart
+                            class="card px-4 py-4 md:px-5"
+                            :histogram="data.histogram"
+                            :severity="data.severity"
+                        />
                     </section>
                     <TraceView
                         v-if="data.context.trace && data.context.trace.length > 0"
@@ -280,7 +281,7 @@ function goBack(): void {
                     <section v-if="data.children.length > 0" aria-labelledby="children">
                         <h2 id="children" class="text-xl font-semibold">{{ t('problem.children') }}</h2>
                         <p class="mb-3 max-w-prose text-ink-2">{{ t('problem.childrenText') }}</p>
-                        <ul class="border-t border-line-strong">
+                        <ul class="card overflow-clip">
                             <ProblemRow v-for="child in data.children" :key="child.id" :problem="child" />
                         </ul>
                     </section>
@@ -300,7 +301,7 @@ function goBack(): void {
                                 ><OccurrenceList v-model:shows-all="showsAllEvents" :events="items"
                             /></template>
                             <template #empty
-                                ><p class="border-t border-line-strong py-4 text-ink-2">
+                                ><p class="card px-5 py-4 text-ink-2">
                                     {{ t('problem.noEvents') }}
                                 </p></template
                             >

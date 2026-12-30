@@ -14,7 +14,7 @@ setPageTitle(() => t('settings.workspace'));
 <template>
     <div>
         <PageHead :title="t('settings.workspace')" />
-        <QueryState :query="settings" class="mt-7 border-t border-line-strong pt-7">
+        <QueryState :query="settings" class="card mt-6 p-5 md:p-6">
             <template #default="{ data }"><WorkspaceForm :settings="data" /></template>
         </QueryState>
     </div>

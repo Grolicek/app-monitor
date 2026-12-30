@@ -128,7 +128,7 @@ function linkTo(environment: EnvironmentSummary) {
                     class="absolute bottom-1.5 whitespace-nowrap tnum"
                     :class="[
                         tick.isMidnight ? 'font-semibold text-ink' : undefined,
-                        index % 2 === 1 ? 'hidden lg:block' : undefined,
+                        index % 2 === 1 ? 'strip-tick-extra' : undefined,
                     ]"
                     :style="{ left: `${round(tick.position * 100)}%` }"
                     >{{ tick.isMidnight ? format.weekday(tick.startsAt) : format.clock(tick.startsAt) }}</span
@@ -146,14 +146,14 @@ function linkTo(environment: EnvironmentSummary) {
             </div>
         </div>
         <template v-for="section in sections" :key="section.key">
-            <div v-if="section.to" class="flex flex-wrap items-baseline gap-x-3 border-b border-line pt-7 pb-2">
+            <div v-if="section.to" class="flex flex-wrap items-baseline gap-x-3 border-b border-line pt-6 pb-2">
                 <h2 class="text-lg font-semibold">
                     <RouterLink :to="section.to" class="no-underline hover:underline">{{ section.title }}</RouterLink>
                 </h2>
                 <p class="text-sm text-ink-2">{{ section.note }}</p>
             </div>
             <div v-for="environment in section.environments" :key="environment.environmentId" class="strip-row">
-                <div class="strip-name flex min-w-0 items-start gap-2.5 self-center py-2 md:pr-4">
+                <div class="strip-name flex min-w-0 items-start gap-2.5 self-center py-2">
                     <StatusMark :status="environment.status" hide-label class="mt-1" />
                     <div class="min-w-0">
                         <RouterLink :to="linkTo(environment)" class="font-semibold no-underline hover:underline">{{
@@ -231,8 +231,8 @@ function linkTo(environment: EnvironmentSummary) {
         <figcaption class="flex flex-wrap gap-x-6 gap-y-1 py-3 text-xs text-ink-2">
             <span class="inline-flex items-center gap-2">
                 <svg width="18" height="10" aria-hidden="true">
-                    <path d="M0 10V5h6V1h6v4h6v5z" class="fill-trace-wash" />
-                    <path d="M0 5h6V1h6v4h6" fill="none" class="stroke-trace" stroke-width="1.5" />
+                    <path d="M0 10V7c5 0 5-6 9-6s4 5 9 5v4z" class="fill-trace-wash" />
+                    <path d="M0 7c5 0 5-6 9-6s4 5 9 5" fill="none" class="stroke-trace" stroke-width="1.5" />
                 </svg>
                 {{ t('strip.legendActivity') }}
             </span>
@@ -248,7 +248,7 @@ function linkTo(environment: EnvironmentSummary) {
                 {{ t('strip.legendRelease') }}
             </span>
             <span class="inline-flex items-center gap-2"
-                ><span class="size-2.5 bg-night" aria-hidden="true" />{{ t('strip.legendNight') }}</span
+                ><span class="size-2.5 rounded-[2px] bg-line" aria-hidden="true" />{{ t('strip.legendNight') }}</span
             >
             <span class="sr-only">{{ counted('count.environments', rows.length) }}</span>
         </figcaption>
@@ -256,9 +256,15 @@ function linkTo(environment: EnvironmentSummary) {
 </template>
 
 <style scoped>
+.strip-tick-extra {
+    display: none;
+}
+
 .strip-sheet {
+    container-type: inline-size;
     border-radius: var(--radius-lg);
     background: var(--sheet);
+    box-shadow: var(--shadow-card);
     padding-inline: 1rem;
 }
 
@@ -293,9 +299,11 @@ function linkTo(environment: EnvironmentSummary) {
     .strip-sheet {
         padding-inline: 1.5rem;
     }
+}
 
+@container (min-width: 40rem) {
     .strip-row {
-        grid-template-columns: 14rem minmax(0, 1fr) 13.5rem;
+        grid-template-columns: 11rem minmax(0, 1fr) 13.5rem;
         column-gap: 1rem;
     }
 
@@ -310,6 +318,16 @@ function linkTo(environment: EnvironmentSummary) {
 
     .strip-caption {
         display: none;
+    }
+}
+
+@container (min-width: 60rem) {
+    .strip-row {
+        grid-template-columns: 14rem minmax(0, 1fr) 13.5rem;
+    }
+
+    .strip-tick-extra {
+        display: block;
     }
 }
 </style>

@@ -73,21 +73,40 @@ export function hourTicks(start: Date, everyHours: number): HourTick[] {
     return ticks;
 }
 
-export function stepPath(values: number[], maximum: number, width: number, baseline: number, height: number): string {
+function slopesOf(heights: number[]): number[] {
+    const rises = heights.slice(1).map((height, index) => height - (heights[index] ?? height));
+
+    return heights.map((_, index) => {
+        const before = rises[index - 1];
+        const after = rises[index];
+
+        if (before === undefined || after === undefined || before * after <= 0) {
+            return 0;
+        }
+
+        return (2 * before * after) / (before + after);
+    });
+}
+
+/** The curve never rises above or falls below the values it connects. */
+export function curvePath(values: number[], maximum: number, width: number, baseline: number, height: number): string {
     if (values.length === 0) {
         return '';
     }
 
     const slot = width / values.length;
-    const ceiling = Math.max(maximum, 1);
-    const commands = values.map((value, index) => {
-        const y = round(baseline - (value / ceiling) * height);
-        const start = index === 0 ? `M0 ${y}` : `V${y}`;
+    const heights = values.map((value) => baseline - (value / Math.max(maximum, 1)) * height);
+    const slopes = slopesOf(heights);
+    const at = (index: number): number => (index + 0.5) * slot;
+    const curves = heights.slice(1).map((y, index) => {
+        const third = slot / 3;
+        const fromY = (heights[index] ?? y) + (slopes[index] ?? 0) / 3;
+        const toY = y - (slopes[index + 1] ?? 0) / 3;
 
-        return `${start}H${round((index + 1) * slot)}`;
+        return `C${round(at(index) + third)} ${round(fromY)} ${round(at(index + 1) - third)} ${round(toY)} ${round(at(index + 1))} ${round(y)}`;
     });
 
-    return commands.join('');
+    return `M0 ${round(heights[0] ?? baseline)}H${round(at(0))}${curves.join('')}H${round(width)}`;
 }
 
 export function closeToBaseline(path: string, baseline: number): string {

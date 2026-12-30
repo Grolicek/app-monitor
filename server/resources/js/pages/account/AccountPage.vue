@@ -16,9 +16,9 @@ setPageTitle(() => t('nav.account'));
 </script>
 
 <template>
-    <div class="page pt-9 pb-16 md:pt-12">
+    <div class="page pt-6 pb-14 md:pt-8">
         <PageHead :title="t('nav.account')" />
-        <div class="mt-8 border-t border-line-strong">
+        <div class="card-list mt-8">
             <section class="settings-section" aria-labelledby="profile">
                 <h2 id="profile" class="text-xl font-semibold">{{ t('account.profile') }}</h2>
                 <div>

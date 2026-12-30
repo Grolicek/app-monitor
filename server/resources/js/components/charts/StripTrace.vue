@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ReleaseMark, Severity } from '@/api/types';
-import { closeToBaseline, positionOf, round, stepPath, type NightBand } from '@/lib/strip';
+import { closeToBaseline, positionOf, round, curvePath, type NightBand } from '@/lib/strip';
 
 const props = defineProps<{
     activity: number[];
@@ -24,7 +24,7 @@ const ALARMING_SHARE = 0.1;
 const NOTABLE_SHARE = 0.01;
 
 const outline = computed(() =>
-    stepPath(props.activity, Math.max(...props.activity, 0), WIDTH, BASELINE, TRAFFIC_HEIGHT),
+    curvePath(props.activity, Math.max(...props.activity, 0), WIDTH, BASELINE, TRAFFIC_HEIGHT),
 );
 const wash = computed(() => closeToBaseline(outline.value, BASELINE));
 

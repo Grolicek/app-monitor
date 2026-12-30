@@ -24,18 +24,18 @@ const stateNote = computed(() => {
 
 <template>
     <li
-        class="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 border-b border-line py-3.5 hover:bg-sunken/50 md:grid-cols-[1.25rem_minmax(0,1fr)_8.5rem_7rem] md:gap-x-4"
+        class="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 border-b border-line px-4 py-3 transition-colors last:border-b-0 hover:bg-sunken/55 md:grid-cols-[1.25rem_minmax(0,1fr)_8.5rem_7rem] md:gap-x-4 md:px-5"
     >
-        <StatusMark :status="markOf(problem)" :label="markLabel" hide-label class="mt-1 self-start" />
+        <StatusMark :status="markOf(problem)" :label="markLabel" hide-label class="mt-0.5 self-start" />
         <div class="min-w-0">
             <RouterLink
                 :to="{ name: 'problem', params: { workspace: slug, problem: problem.id } }"
                 :data-problem="problem.id"
-                class="line-clamp-2 font-semibold no-underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-sm focus-visible:after:outline-2 focus-visible:after:outline-focus"
+                class="line-clamp-2 font-medium no-underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
                 >{{ problem.title }}</RouterLink
             >
             <p class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-ink-2">
-                <span class="text-ink">{{ placeName(problem) }}</span>
+                <span>{{ placeName(problem) }}</span>
                 <span>{{ problem.service?.name ?? known(`kind.${problem.kind}`, problem.kind) }}</span>
                 <span v-if="stateNote">{{ stateNote }}</span>
                 <span v-if="problem.regressions > 0">{{ t('problem.returned') }}</span>

@@ -18,10 +18,10 @@ defineProps<{ links: SectionLink[]; label: string }>();
             <li v-for="link in links" :key="link.key">
                 <RouterLink
                     :to="link.to"
-                    class="flex min-h-11 items-center gap-1.5 border-b-2 no-underline"
+                    class="flex min-h-10 items-center gap-1.5 border-b-2 no-underline"
                     :class="
                         link.isCurrent
-                            ? 'border-ink font-semibold'
+                            ? 'border-accent font-medium'
                             : 'border-transparent text-ink-2 hover:border-line-strong hover:text-ink'
                     "
                     :aria-current="link.isCurrent ? 'page' : undefined"

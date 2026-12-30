@@ -131,8 +131,8 @@ setPageTitle(() => t('nav.problems'));
 </script>
 
 <template>
-    <div class="page pt-9 pb-16 md:pt-12">
-        <h1 class="text-3xl font-semibold tracking-[-0.01em]">{{ t('nav.problems') }}</h1>
+    <div class="page pt-6 pb-14 md:pt-8">
+        <h1 class="text-3xl font-semibold tracking-[-0.025em]">{{ t('nav.problems') }}</h1>
         <SectionNav class="mt-6" :links="states" :label="t('problems.states')" />
         <div role="search" class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
             <SearchField
@@ -180,10 +180,10 @@ setPageTitle(() => t('nav.problems'));
                 {{ t('filter.clear') }}
             </button>
         </p>
-        <div ref="list" class="mt-2 border-t border-line-strong">
+        <div ref="list" class="mt-2">
             <PagedState :list="problems">
                 <template #default="{ items }">
-                    <ul>
+                    <ul class="card overflow-clip">
                         <ProblemRow v-for="problem in items" :key="problem.id" :problem="problem" />
                     </ul>
                 </template>

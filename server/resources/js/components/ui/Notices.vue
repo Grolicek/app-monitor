@@ -9,14 +9,16 @@ const { notices, dismiss } = useNotice();
 </script>
 
 <template>
-    <div
+    <TransitionGroup
+        tag="div"
+        name="notice"
         class="pointer-events-none fixed inset-x-0 bottom-20 z-50 mx-auto flex w-full max-w-md flex-col gap-2 px-4 md:bottom-6"
         role="status"
     >
         <div
             v-for="notice in notices"
             :key="notice.id"
-            class="appear-dialog pointer-events-auto flex items-center gap-3 rounded-lg bg-sheet py-1.5 pr-1.5 pl-4 shadow-float"
+            class="pointer-events-auto flex items-center gap-3 rounded-lg bg-sheet py-1.5 pr-1.5 pl-4 shadow-float"
         >
             <StatusMark
                 :status="notice.tone === 'success' ? 'ok' : 'critical'"
@@ -33,5 +35,5 @@ const { notices, dismiss } = useNotice();
                 <X :size="18" aria-hidden="true" />
             </button>
         </div>
-    </div>
+    </TransitionGroup>
 </template>

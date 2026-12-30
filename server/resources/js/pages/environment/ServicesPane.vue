@@ -24,7 +24,7 @@ function dependants(id: number): Service[] {
 
 <template>
     <EmptyState v-if="services.length === 0" :title="t('service.none')" :text="t('service.noneText')" />
-    <ul v-else class="border-t border-line-strong">
+    <ul v-else class="card-list">
         <li
             v-for="service in services"
             :id="`service-${service.id}`"
@@ -72,7 +72,7 @@ function dependants(id: number): Service[] {
                         </dd>
                     </div>
                 </dl>
-                <table v-if="service.health.length > 0" class="data-table max-w-2xl">
+                <table v-if="service.health.length > 0" class="data-table data-table-bare max-w-2xl">
                     <caption class="sr-only">
                         {{
                             t('service.checksOf', { name: service.name })

@@ -101,7 +101,7 @@ setPageTitle(() => t('settings.exports'));
         <QueryState :query="exports" class="mt-7">
             <template #default="{ data }">
                 <EmptyState v-if="data.length === 0" :title="t('export.none')" :text="t('export.noneText')" />
-                <ul v-else class="border-t border-line-strong">
+                <ul v-else class="card-list">
                     <li
                         v-for="entry in data"
                         :key="entry.id"

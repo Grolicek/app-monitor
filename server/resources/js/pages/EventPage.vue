@@ -56,7 +56,7 @@ setPageTitle(() => query.data.value?.name ?? t('event.title'));
 <template>
     <QueryState :query="query" is-page>
         <template #default="{ data }">
-            <div class="page pt-9 pb-16 md:pt-12">
+            <div class="page pt-6 pb-14 md:pt-8">
                 <PageHead :title="known(`eventType.${data.type}`, data.type)" />
                 <p class="mt-2 max-w-prose font-mono break-words">{{ data.name }}</p>
                 <div class="mt-9 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
@@ -64,7 +64,7 @@ setPageTitle(() => query.data.value?.name ?? t('event.title'));
                         <TraceView v-if="traceOf(data).length > 0" :trace="traceOf(data)" :heading="data.name" />
                         <section aria-labelledby="payload">
                             <h2 id="payload" class="mb-3 text-xl font-semibold">{{ t('event.payload') }}</h2>
-                            <dl v-if="payloadFacts(data.payload).length > 0" class="border-t border-line-strong">
+                            <dl v-if="payloadFacts(data.payload).length > 0" class="card-list">
                                 <div
                                     v-for="fact in payloadFacts(data.payload)"
                                     :key="fact.label"
@@ -74,7 +74,7 @@ setPageTitle(() => query.data.value?.name ?? t('event.title'));
                                     <dd class="font-mono text-sm break-words whitespace-pre-wrap">{{ fact.value }}</dd>
                                 </div>
                             </dl>
-                            <p v-else class="border-t border-line-strong py-4 text-ink-2">{{ t('event.noPayload') }}</p>
+                            <p v-else class="card px-5 py-4 text-ink-2">{{ t('event.noPayload') }}</p>
                         </section>
                         <section v-if="data.related.length > 0" aria-labelledby="related">
                             <h2 id="related" class="text-xl font-semibold">{{ t('event.related') }}</h2>

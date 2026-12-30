@@ -30,12 +30,12 @@ withDefaults(defineProps<{ entries: MenuEntry[]; label?: string; triggerClass?: 
                 :align="align"
                 :side-offset="6"
                 :collision-padding="12"
-                class="z-50 max-h-[min(26rem,80dvh)] max-w-[calc(100vw-1.5rem)] min-w-56 overflow-y-auto rounded-lg bg-sheet p-1.5 text-ink shadow-float"
+                class="menu z-50 max-h-[min(26rem,80dvh)] max-w-[calc(100vw-1.5rem)] min-w-56 overflow-y-auto rounded-lg bg-sheet p-1.5 text-ink shadow-float"
             >
                 <DropdownMenuItem
                     v-for="entry in entries"
                     :key="entry.key"
-                    class="flex min-h-10 cursor-pointer items-center gap-3 rounded-sm px-3 py-2 outline-none data-highlighted:bg-sunken"
+                    class="flex min-h-9 cursor-pointer items-center gap-3 rounded-sm px-2.5 py-1.5 outline-none data-highlighted:bg-sunken"
                     :class="entry.isDanger ? 'text-critical' : undefined"
                     :aria-current="entry.isCurrent ? 'true' : undefined"
                     @select="entry.select"

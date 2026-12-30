@@ -9,11 +9,11 @@ const { range, choose } = useRange();
 <template>
     <fieldset>
         <legend class="sr-only">{{ t('range.label') }}</legend>
-        <div class="inline-flex rounded-md bg-sunken p-1">
+        <div class="inline-flex rounded-md bg-sunken p-[3px]">
             <label
                 v-for="entry in RANGES"
                 :key="entry"
-                class="flex min-h-9 cursor-pointer items-center rounded-sm px-3.5 has-checked:bg-raised has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-focus"
+                class="flex min-h-7 cursor-pointer items-center rounded-[5px] px-3 text-ink-2 transition-colors has-checked:bg-raised has-checked:font-medium has-checked:text-ink has-checked:shadow-control has-focus-visible:outline-2 has-focus-visible:outline-focus"
             >
                 <input
                     type="radio"

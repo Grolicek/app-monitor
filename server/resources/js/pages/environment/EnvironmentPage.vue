@@ -55,7 +55,7 @@ setPageTitle(() =>
 <template>
     <QueryState :query="query" is-page>
         <template #default="{ data }">
-            <div class="page pt-9 pb-16 md:pt-12">
+            <div class="page pt-6 pb-14 md:pt-8">
                 <PageHead
                     :title="`${data.projectName} ${data.environmentName}`"
                     :crumbs="[

@@ -94,7 +94,7 @@ setPageTitle(() => t('settings.members'));
         </PageHead>
         <QueryState :query="members" class="mt-7">
             <template #default="{ data }">
-                <ul class="border-t border-line-strong">
+                <ul class="card-list">
                     <li
                         v-for="member in data"
                         :key="member.id"

@@ -32,10 +32,10 @@ function focusContent(event: Event): void {
 <template>
     <DialogRoot v-model:open="isOpen">
         <DialogPortal>
-            <DialogOverlay class="fixed inset-0 z-40 bg-[rgb(8_16_14/0.55)]" />
+            <DialogOverlay class="veil fixed inset-0 z-40 bg-(--veil)" />
             <div class="pointer-events-none fixed inset-0 z-50 grid items-end sm:place-items-center sm:p-6">
                 <DialogContent
-                    class="appear-dialog pointer-events-auto max-h-[92dvh] w-full overflow-y-auto rounded-t-lg bg-sheet p-5 shadow-float sm:max-h-[85dvh] sm:rounded-lg sm:p-7"
+                    class="panel pointer-events-auto max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-sheet p-5 shadow-float sm:max-h-[85dvh] sm:rounded-xl sm:p-6"
                     :class="width === 'wide' ? 'sm:max-w-2xl' : 'sm:max-w-md'"
                     v-bind="description ? {} : { 'aria-describedby': undefined }"
                     @open-auto-focus="focusContent"

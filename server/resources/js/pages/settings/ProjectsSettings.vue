@@ -38,7 +38,7 @@ setPageTitle(() => t('settings.projects'));
         <QueryState :query="projects" class="mt-7">
             <template #default="{ data }">
                 <EmptyState v-if="data.length === 0" :title="t('project.none')" :text="t('project.noneText')" />
-                <div v-else class="border-t border-line-strong">
+                <div v-else class="card-list">
                     <section
                         v-for="project in data"
                         :key="project.id"

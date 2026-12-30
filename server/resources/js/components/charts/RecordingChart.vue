@@ -4,7 +4,7 @@ import type { MetricPoint, MetricRange, MetricSeries } from '@/api/types';
 import { useSlotCursor } from '@/composables/useSlotCursor';
 import { useText } from '@/i18n';
 import { linePath, timeTicks } from '@/lib/series';
-import { closeToBaseline, niceMaximum, round, stepPath } from '@/lib/strip';
+import { closeToBaseline, niceMaximum, round, curvePath } from '@/lib/strip';
 
 const props = defineProps<{ series: MetricSeries; range: MetricRange; handledLabel: string }>();
 
@@ -49,7 +49,7 @@ const latencyMaximum = computed(() =>
     niceMaximum(Math.max(...points.value.flatMap((point) => [point.p95 ?? 0, point.averageMs ?? 0]), 0)),
 );
 const outline = computed(() =>
-    stepPath(
+    curvePath(
         points.value.map((point) => point.count),
         countMaximum.value,
         plotWidth.value,
@@ -240,6 +240,12 @@ function latency(value: number | null): string {
         <div v-show="!isTable" ref="root" class="mt-4">
             <div class="relative" :style="{ height: `${chartHeight}px` }">
                 <svg :width="width" :height="chartHeight" class="absolute inset-0 text-xs" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="recording-fade" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stop-color="var(--trace)" stop-opacity="0.28" />
+                            <stop offset="1" stop-color="var(--trace)" stop-opacity="0.02" />
+                        </linearGradient>
+                    </defs>
                     <g :transform="`translate(${GUTTER} 0)`">
                         <rect
                             v-if="cursor !== null"
@@ -261,7 +267,7 @@ function latency(value: number | null): string {
                             </text>
                         </template>
                         <text x="-10" :y="BASELINE + 4" text-anchor="end" class="fill-ink-2 tnum">0</text>
-                        <path :d="closeToBaseline(outline, BASELINE)" class="fill-trace-wash" />
+                        <path :d="closeToBaseline(outline, BASELINE)" fill="url(#recording-fade)" />
                         <path :d="outline" class="stroke-trace" fill="none" stroke-width="2" stroke-linejoin="round" />
                         <path :d="`M0 ${BASELINE}H${plotWidth}`" class="stroke-line-strong" />
                         <rect
@@ -361,7 +367,7 @@ function latency(value: number | null): string {
             role="region"
             :aria-label="t('chart.tableLabel')"
         >
-            <table class="data-table">
+            <table class="data-table data-table-bare">
                 <thead>
                     <tr>
                         <th scope="col">{{ t('chart.period') }}</th>
