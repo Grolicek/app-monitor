@@ -6,12 +6,15 @@ import { type Outcome, Transport } from './transport.js'
 
 const FLUSH_AFTER_MS = 5000
 const EVENTS_PER_BATCH = 200
+const MOST_REFUSALS_PER_BATCH = 32
 const DEFAULT_BUFFER_SIZE = 1000
 const FIRST_PAUSE_MS = 5000
 const LONGEST_PAUSE_MS = 300_000
 const DEFAULT_FLUSH_TIMEOUT_MS = 3000
 const DEFAULT_HEARTBEAT_SECONDS = 60
 const FATAL_EXIT_CODE = 1
+
+type Later = Extract<Outcome, { kind: 'later' }>
 
 export interface MonitorOptions {
     /** Address of the monitor, such as `https://monitor.example.com`. */
@@ -218,10 +221,10 @@ export class Monitor {
     async #sendAll(): Promise<void> {
         while (this.#transport !== null && this.#events.length > 0) {
             const batch = this.#events.splice(0, EVENTS_PER_BATCH)
-            const outcome = await this.#transport.send('events', { events: batch })
+            const { unsent, outcome } = await this.#sendBatch(this.#transport, batch)
 
-            if (outcome.kind === 'later') {
-                this.#events.unshift(...batch)
+            if (outcome !== null) {
+                this.#events.unshift(...unsent)
                 this.#dropOldest()
                 this.#pause(outcome)
 
@@ -229,14 +232,39 @@ export class Monitor {
             }
 
             this.#failures = 0
-
-            if (outcome.kind === 'refused') {
-                this.#report(new Error(outcome.reason))
-            }
         }
     }
 
-    #pause(outcome: Extract<Outcome, { kind: 'later' }>): void {
+    /** Halves a refused batch until only the events the monitor cannot read are left out. */
+    async #sendBatch(transport: Transport, batch: MonitorEvent[]): Promise<{ unsent: MonitorEvent[]; outcome: Later | null }> {
+        const parts = [batch]
+        let refusals = 0
+
+        for (let part = parts.shift(); part !== undefined; part = parts.shift()) {
+            const outcome = await transport.send('events', { events: part })
+
+            if (outcome.kind === 'later') {
+                return { unsent: [part, ...parts].flat(), outcome }
+            }
+
+            if (outcome.kind === 'accepted') {
+                continue
+            }
+
+            refusals++
+
+            if (outcome.isAboutContent && part.length > 1 && refusals <= MOST_REFUSALS_PER_BATCH) {
+                const middle = Math.ceil(part.length / 2)
+                parts.unshift(part.slice(0, middle), part.slice(middle))
+            } else {
+                this.#report(new Error(outcome.reason))
+            }
+        }
+
+        return { unsent: [], outcome: null }
+    }
+
+    #pause(outcome: Later): void {
         const pauseMs = outcome.waitMs ?? FIRST_PAUSE_MS * 2 ** Math.min(this.#failures, 10)
         this.#failures++
         this.#pausedUntil = Date.now() + Math.min(pauseMs, LONGEST_PAUSE_MS)

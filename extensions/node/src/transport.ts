@@ -3,9 +3,11 @@ import { gzip } from 'node:zlib'
 
 const compress = promisify(gzip)
 const REQUEST_TIMEOUT_MS = 5000
+const STATUSES_ABOUT_CONTENT = new Set([400, 413, 422])
+const ESCAPED_BACKSLASH_OR_HALF_CHARACTER = /\\(?:\\|ud[89a-f][0-9a-f]{2})/g
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-export type Outcome = { kind: 'accepted' } | { kind: 'refused'; reason: string } | { kind: 'later'; reason: string; waitMs?: number }
+export type Outcome = { kind: 'accepted' } | { kind: 'refused'; reason: string; isAboutContent: boolean } | { kind: 'later'; reason: string; waitMs?: number }
 
 export class Transport {
     readonly #base: string
@@ -17,7 +19,14 @@ export class Transport {
     }
 
     async send(path: string, body: unknown): Promise<Outcome> {
+        let text: string
         let response: Response
+
+        try {
+            text = toWellFormedJson(body)
+        } catch {
+            return { kind: 'refused', reason: 'An event cannot be written as JSON', isAboutContent: true }
+        }
 
         try {
             response = await fetch(`${this.#base}/api/v1/ingest/${path}`, {
@@ -28,7 +37,7 @@ export class Transport {
                     'Content-Encoding': 'gzip',
                     'Accept': 'application/json',
                 },
-                body: new Uint8Array(await compress(JSON.stringify(body))),
+                body: new Uint8Array(await compress(text)),
                 redirect: 'error',
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             })
@@ -41,6 +50,11 @@ export class Transport {
     }
 }
 
+/** JSON.stringify writes half of a surrogate pair as an escape, which other languages refuse to read. */
+function toWellFormedJson(body: unknown): string {
+    return JSON.stringify(body).replace(ESCAPED_BACKSLASH_OR_HALF_CHARACTER, (escape) => escape === '\\\\' ? escape : '\ufffd')
+}
+
 function readOutcome(response: Response): Outcome {
     if (response.ok) {
         return { kind: 'accepted' }
@@ -49,7 +63,7 @@ function readOutcome(response: Response): Outcome {
     const reason = `The monitor answered with status ${response.status}`
 
     if (response.status !== 429 && response.status < 500) {
-        return { kind: 'refused', reason }
+        return { kind: 'refused', reason, isAboutContent: STATUSES_ABOUT_CONTENT.has(response.status) }
     }
 
     const waitSeconds = Number(response.headers.get('Retry-After'))

@@ -4,10 +4,17 @@ const LONGEST_TEXT = 2000
 
 export type Attributes = Record<string, unknown>
 
+/** Shortens a text without cutting a character in half. */
+export function shorten(text: string, maximum: number): string {
+    const isInsideCharacter = /[\ud800-\udbff]/.test(text.charAt(maximum - 1)) && text.length > maximum
+
+    return text.slice(0, isInsideCharacter ? maximum - 1 : maximum)
+}
+
 /** Turns attributes into plain values right away, so that nothing of the host stays in memory. */
 export function toPlain(value: unknown, depth = 0): unknown {
     if (typeof value === 'string') {
-        return value.slice(0, LONGEST_TEXT)
+        return shorten(value, LONGEST_TEXT)
     }
 
     if (value === null || value === undefined || typeof value === 'boolean') {
@@ -27,7 +34,7 @@ export function toPlain(value: unknown, depth = 0): unknown {
     }
 
     if (value instanceof Error) {
-        return `${value.name}: ${value.message}`.slice(0, LONGEST_TEXT)
+        return shorten(`${value.name}: ${value.message}`, LONGEST_TEXT)
     }
 
     if (typeof value !== 'object') {

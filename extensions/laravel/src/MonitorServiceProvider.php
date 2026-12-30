@@ -182,6 +182,7 @@ final class MonitorServiceProvider extends ServiceProvider
         if ($isConsole) {
             $this->recordConsole($events);
         } else {
+            $this->app->make(Monitor::class);
             $this->recordRequests($events);
         }
     }
@@ -199,11 +200,20 @@ final class MonitorServiceProvider extends ServiceProvider
         });
     }
 
+    /**
+     * The list of callbacks belongs to the process, while a long running server resolves the queue in every request.
+     */
     private function passTraceToJobs(): void
     {
         $recorder = $this->app->make(Recorder::class);
+        $isPassed = false;
 
-        $this->callAfterResolving('queue', static function () use ($recorder): void {
+        $this->callAfterResolving('queue', static function () use ($recorder, &$isPassed): void {
+            if ($isPassed) {
+                return;
+            }
+
+            $isPassed = true;
             Queue::createPayloadUsing(static fn (): array => [JobRecorder::TRACE_KEY => $recorder->execution()->traceId()]);
         });
     }

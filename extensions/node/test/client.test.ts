@@ -22,6 +22,7 @@ beforeEach(async () => {
     server.received.length = 0
     server.status = 202
     server.headers = {}
+    server.breaksOn = null
     url = await server.start()
 })
 
@@ -82,6 +83,23 @@ describe('events', () => {
         assert.equal(server.events()[0]?.['attributes'].big, '5')
     })
 
+    it('sends well formed text only', async () => {
+        const monitor = connect({ release: 'v1\ud83d', beforeSend: (entry) => ({ ...entry, status: 'cut \udc00' }) })
+        const cut = `${'x'.repeat(1999)}\u{1f600}`
+        monitor.event('cut \ud83d', { text: cut, ['key \ud83d']: 1, path: '\\ud83d', whole: '\u{1f600}' })
+        monitor.captureException(new Error(`${'x'.repeat(7999)}\u{1f600}`))
+        await monitor.flush()
+
+        assert.equal(server.received.length, 1)
+        assert.doesNotMatch(server.received[0]?.text.replaceAll('\\\\', '') ?? '', /\\ud[89a-f]/i)
+        const [first, second] = server.events()
+        assert.equal(first?.['name'], 'cut \ufffd')
+        assert.equal(first?.['release'], 'v1\ufffd')
+        assert.equal(first?.['status'], 'cut \ufffd')
+        assert.deepEqual(first?.['attributes'], { service: 'importer', text: 'x'.repeat(1999), 'key \ufffd': 1, path: '\\ud83d', whole: '\u{1f600}' })
+        assert.equal(second?.['exception'].message, 'x'.repeat(7999))
+    })
+
     it('lets the host change and drop events', async () => {
         const monitor = connect({ beforeSend: (entry) => entry.name === 'drop' ? null : { ...entry, name: 'changed' } })
         monitor.event('drop')
@@ -129,6 +147,66 @@ describe('trouble', () => {
         assert.equal(await monitor.flush(), true)
         assert.equal(await monitor.flush(), true)
         assert.equal(server.received.length, 1)
+    })
+
+    it('loses only the event the monitor cannot read', async () => {
+        const errors: string[] = []
+        const monitor = connect({ onError: (error) => errors.push(error.message) })
+        server.breaksOn = /"number":77[,}]/
+
+        for (let number = 0; number < 200; number++) {
+            monitor.event('step', { number })
+        }
+
+        assert.equal(await monitor.flush(), true)
+        const arrived = server.received.filter((request) => request.isAccepted).flatMap((request) => request.body.events ?? [])
+        assert.deepEqual(arrived.map((entry) => entry['attributes'].number), Array.from({ length: 200 }, (_, number) => number).filter((number) => number !== 77))
+        assert.deepEqual(errors, ['The monitor answered with status 400'])
+        assert.ok(server.received.length < 20)
+    })
+
+    it('gives up on a batch when the monitor refuses every part of it', async () => {
+        const monitor = connect()
+        server.breaksOn = /./
+
+        for (let number = 0; number < 200; number++) {
+            monitor.event('step', { number })
+        }
+
+        assert.equal(await monitor.flush(), true)
+        assert.ok(server.received.length < 80)
+    })
+
+    it('keeps the untried parts of a batch while the monitor is away', async () => {
+        const monitor = connect()
+        server.breaksOn = /"number":[0-9]+.*"number":[0-9]+/
+
+        for (let number = 0; number < 4; number++) {
+            monitor.event('step', { number })
+        }
+
+        const flushing = monitor.flush()
+        for (let round = 0; round < 2000 && server.received.length < 2; round++) {
+            await wait(1)
+        }
+
+        server.status = 503
+        assert.equal(await flushing, false)
+        server.breaksOn = null
+        server.status = 202
+        assert.equal(await monitor.flush(), true)
+        const arrived = server.received.filter((request) => request.isAccepted).flatMap((request) => request.body.events ?? [])
+        assert.deepEqual(arrived.map((entry) => entry['attributes'].number), [0, 1, 2, 3])
+    })
+
+    it('drops an event that a callback made unreadable and sends the others', async () => {
+        const monitor = connect({ beforeSend: (entry) => entry.name === 'odd' ? { ...entry, attributes: { big: 5n } } : entry })
+        monitor.event('step')
+        monitor.event('odd')
+        monitor.event('step')
+
+        assert.equal(await monitor.flush(), true)
+        assert.equal(server.events().length, 2)
     })
 
     it('never throws, not even through the callbacks of the host', async () => {

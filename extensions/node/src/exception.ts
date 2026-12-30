@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url'
 
+import { shorten } from './plain.js'
+
 const MAXIMUM_FRAMES = 60
 const LONGEST_MESSAGE = 8000
 const FRAME = /^\s*at (?:(.+?) \()?(.+?):(\d+):\d+\)?$/
@@ -24,7 +26,7 @@ export function describeException(thrown: unknown): ExceptionDetails {
 
     return {
         class: error.constructor.name === 'Error' ? error.name : error.constructor.name,
-        message: error.message.slice(0, LONGEST_MESSAGE),
+        message: shorten(error.message, LONGEST_MESSAGE),
         file: trace[0]?.file ?? '',
         line: trace[0]?.line ?? 0,
         trace,

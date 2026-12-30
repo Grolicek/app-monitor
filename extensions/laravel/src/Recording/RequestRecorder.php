@@ -36,6 +36,7 @@ final class RequestRecorder
         } finally {
             $this->answeredAt = null;
             $this->recorder->finish();
+            memory_reset_peak_usage();
         }
     }
 
