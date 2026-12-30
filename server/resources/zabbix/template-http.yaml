@@ -1,0 +1,572 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 'a571c0d144b14fd4a87a9d9b2aa9fcd6'
+      name: 'Templates/Applications'
+  templates:
+    - uuid: 'da15522ec3f34665ac35b55a079aa487'
+      template: 'Monitored applications by HTTP'
+      name: 'Monitored applications by HTTP'
+      description: 'Reads the summary of the application monitor. The guide is in docs/zabbix.md of its repository.'
+      groups:
+        - name: 'Templates/Applications'
+      items:
+        - uuid: '0d40df5ec3eb49e7b2095bbd07e49490'
+          name: 'Summary'
+          type: HTTP_AGENT
+          key: 'monitor.summary'
+          delay: '1m'
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          description: 'The complete summary. Every other item reads its value from this one.'
+          timeout: '10s'
+          url: '{$MONITOR.URL}/export/zabbix'
+          headers:
+            - name: 'Authorization'
+              value: 'Bearer {$MONITOR.TOKEN}'
+          tags:
+            - tag: 'component'
+              value: 'summary'
+        - uuid: '965842c52423471d909a91f5fbb02b65'
+          name: 'Summary prepared at'
+          type: DEPENDENT
+          key: 'monitor.generated'
+          delay: '0'
+          trends: '0'
+          units: 'unixtime'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.meta.generatedAt'
+          master_item:
+            key: 'monitor.summary'
+          tags:
+            - tag: 'component'
+              value: 'summary'
+          triggers:
+            - uuid: 'eb6e33beb1fc40d6b41be2d49abb9588'
+              expression: 'nodata(/Monitored applications by HTTP/monitor.generated,{$MONITOR.STALE})=1 or now()-last(/Monitored applications by HTTP/monitor.generated)>{$MONITOR.STALE}'
+              name: 'The summary of the application monitor stopped updating'
+              priority: HIGH
+              description: 'The monitor does not run, cannot be reached or refuses the token. Problems of the applications stay unseen until this is fixed.'
+              tags:
+                - tag: 'scope'
+                  value: 'availability'
+      discovery_rules:
+        - uuid: 'c2efa976b95342658e54bc8079254662'
+          name: 'Discovery of environments'
+          type: DEPENDENT
+          key: 'monitor.environments.discovery'
+          delay: '0'
+          lifetime: '7d'
+          item_prototypes:
+            - uuid: '57c567d0a660492badd097abd0c8288d'
+              name: '{#PROJECT} {#ENVIRONMENT}: status'
+              type: DEPENDENT
+              key: 'monitor.environment.status[{#ENVIRONMENT.ID}]'
+              delay: '0'
+              trends: '0'
+              valuemap:
+                name: 'Monitor status'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.environments[?(@.id==''{#ENVIRONMENT.ID}'')].status.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'environment'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+              trigger_prototypes:
+                - uuid: '1d86f6e4d00e4eb6b6263efc15c6c8f3'
+                  expression: 'last(/Monitored applications by HTTP/monitor.environment.status[{#ENVIRONMENT.ID}])=2'
+                  name: '{#PROJECT} {#ENVIRONMENT}: environment is critical'
+                  status: DISABLED
+                  priority: HIGH
+                  tags:
+                    - tag: 'scope'
+                      value: 'availability'
+            - uuid: '42f70e28bde146ca9d7705666fc98840'
+              name: '{#PROJECT} {#ENVIRONMENT}: open warnings'
+              type: DEPENDENT
+              key: 'monitor.environment.openwarnings[{#ENVIRONMENT.ID}]'
+              delay: '0'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.environments[?(@.id==''{#ENVIRONMENT.ID}'')].openWarnings.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'environment'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+            - uuid: '17b3ec37cb86404d866102d05064ef42'
+              name: '{#PROJECT} {#ENVIRONMENT}: open criticals'
+              type: DEPENDENT
+              key: 'monitor.environment.opencriticals[{#ENVIRONMENT.ID}]'
+              delay: '0'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.environments[?(@.id==''{#ENVIRONMENT.ID}'')].openCriticals.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'environment'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+            - uuid: '52003cb01ff54016a25ff6d3e0fd605b'
+              name: '{#PROJECT} {#ENVIRONMENT}: last contact'
+              type: DEPENDENT
+              key: 'monitor.environment.lastcontact[{#ENVIRONMENT.ID}]'
+              delay: '0'
+              trends: '0'
+              units: 'unixtime'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.environments[?(@.id==''{#ENVIRONMENT.ID}'')].lastContact.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'environment'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+            - uuid: '8c49c0d0a44444d79a2cf1c0e561a674'
+              name: '{#PROJECT} {#ENVIRONMENT}: release'
+              type: DEPENDENT
+              key: 'monitor.environment.release[{#ENVIRONMENT.ID}]'
+              delay: '0'
+              trends: '0'
+              value_type: CHAR
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.environments[?(@.id==''{#ENVIRONMENT.ID}'')].release.first()'
+                  error_handler: DISCARD_VALUE
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - '1d'
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'environment'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+            - uuid: 'cfb94d10ee704925b22f9aa6f4877afa'
+              name: '{#PROJECT} {#ENVIRONMENT}: requests per minute'
+              type: DEPENDENT
+              key: 'monitor.environment.requestsperminute[{#ENVIRONMENT.ID}]'
+              delay: '0'
+              value_type: FLOAT
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.environments[?(@.id==''{#ENVIRONMENT.ID}'')].requestsPerMinute.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'environment'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+            - uuid: 'b4da273903e747e8853c1c8ca0ba3953'
+              name: '{#PROJECT} {#ENVIRONMENT}: server errors per minute'
+              type: DEPENDENT
+              key: 'monitor.environment.servererrorsperminute[{#ENVIRONMENT.ID}]'
+              delay: '0'
+              value_type: FLOAT
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.environments[?(@.id==''{#ENVIRONMENT.ID}'')].serverErrorsPerMinute.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'environment'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+              trigger_prototypes:
+                - uuid: '48bae269e9324dfabff7309abd62f4a7'
+                  expression: 'min(/Monitored applications by HTTP/monitor.environment.servererrorsperminute[{#ENVIRONMENT.ID}],5m)>{$MONITOR.SERVER.ERRORS}'
+                  name: '{#PROJECT} {#ENVIRONMENT}: server errors'
+                  status: DISABLED
+                  priority: WARNING
+                  tags:
+                    - tag: 'scope'
+                      value: 'availability'
+            - uuid: '48fa2eaa91154479a54d7e58c266e3dd'
+              name: '{#PROJECT} {#ENVIRONMENT}: response time of the slowest 5%'
+              type: DEPENDENT
+              key: 'monitor.environment.p95milliseconds[{#ENVIRONMENT.ID}]'
+              delay: '0'
+              value_type: FLOAT
+              units: '!ms'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.environments[?(@.id==''{#ENVIRONMENT.ID}'')].p95Milliseconds.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'environment'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+          master_item:
+            key: 'monitor.summary'
+          lld_macro_paths:
+            - lld_macro: '{#ENVIRONMENT.ID}'
+              path: '$.id'
+            - lld_macro: '{#PROJECT}'
+              path: '$.project'
+            - lld_macro: '{#ENVIRONMENT}'
+              path: '$.environment'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  return JSON.stringify(JSON.parse(value).environments.map(function (row) {
+                    return {id: row.id, project: row.project, environment: row.name};
+                  }));
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - '1h'
+        - uuid: '849f13e345064d2bab2044740a54905d'
+          name: 'Discovery of services'
+          type: DEPENDENT
+          key: 'monitor.services.discovery'
+          delay: '0'
+          lifetime: '7d'
+          item_prototypes:
+            - uuid: '5b0894a8473c4f5bb1e95bb1d1886f87'
+              name: '{#PROJECT} {#ENVIRONMENT} {#SERVICE.NAME}: status'
+              type: DEPENDENT
+              key: 'monitor.service.status[{#SERVICE.ID}]'
+              delay: '0'
+              trends: '0'
+              valuemap:
+                name: 'Monitor status'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.services[?(@.id==''{#SERVICE.ID}'')].status.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'service'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+                - tag: 'service'
+                  value: '{#SERVICE.NAME}'
+              trigger_prototypes:
+                - uuid: '4959a2ec270948369351428b64d54117'
+                  expression: 'last(/Monitored applications by HTTP/monitor.service.status[{#SERVICE.ID}])=2 or last(/Monitored applications by HTTP/monitor.service.status[{#SERVICE.ID}])=3'
+                  name: '{#PROJECT} {#ENVIRONMENT} {#SERVICE.NAME}: service is critical or silent'
+                  status: DISABLED
+                  priority: HIGH
+                  tags:
+                    - tag: 'scope'
+                      value: 'availability'
+                - uuid: '3943e18f89124db1be4b70ef878721d8'
+                  expression: 'last(/Monitored applications by HTTP/monitor.service.status[{#SERVICE.ID}])=1'
+                  name: '{#PROJECT} {#ENVIRONMENT} {#SERVICE.NAME}: service has a warning'
+                  status: DISABLED
+                  priority: WARNING
+                  tags:
+                    - tag: 'scope'
+                      value: 'availability'
+            - uuid: '6fd96db706804531adf961bb988c88c7'
+              name: '{#PROJECT} {#ENVIRONMENT} {#SERVICE.NAME}: open warnings'
+              type: DEPENDENT
+              key: 'monitor.service.openwarnings[{#SERVICE.ID}]'
+              delay: '0'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.services[?(@.id==''{#SERVICE.ID}'')].openWarnings.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'service'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+                - tag: 'service'
+                  value: '{#SERVICE.NAME}'
+            - uuid: 'd21fa9167c0b44808a1398a50de75195'
+              name: '{#PROJECT} {#ENVIRONMENT} {#SERVICE.NAME}: open criticals'
+              type: DEPENDENT
+              key: 'monitor.service.opencriticals[{#SERVICE.ID}]'
+              delay: '0'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.services[?(@.id==''{#SERVICE.ID}'')].openCriticals.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'service'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+                - tag: 'service'
+                  value: '{#SERVICE.NAME}'
+            - uuid: '45da2e2ca7cc493eaac59922b094ed51'
+              name: '{#PROJECT} {#ENVIRONMENT} {#SERVICE.NAME}: last contact'
+              type: DEPENDENT
+              key: 'monitor.service.lastcontact[{#SERVICE.ID}]'
+              delay: '0'
+              trends: '0'
+              units: 'unixtime'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.services[?(@.id==''{#SERVICE.ID}'')].lastContact.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'service'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+                - tag: 'service'
+                  value: '{#SERVICE.NAME}'
+            - uuid: '2f756e5c95d041f6abb6e1bdc710b2d1'
+              name: '{#PROJECT} {#ENVIRONMENT} {#SERVICE.NAME}: release'
+              type: DEPENDENT
+              key: 'monitor.service.release[{#SERVICE.ID}]'
+              delay: '0'
+              trends: '0'
+              value_type: CHAR
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.services[?(@.id==''{#SERVICE.ID}'')].release.first()'
+                  error_handler: DISCARD_VALUE
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - '1d'
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'service'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+                - tag: 'service'
+                  value: '{#SERVICE.NAME}'
+          master_item:
+            key: 'monitor.summary'
+          lld_macro_paths:
+            - lld_macro: '{#SERVICE.ID}'
+              path: '$.id'
+            - lld_macro: '{#PROJECT}'
+              path: '$.project'
+            - lld_macro: '{#ENVIRONMENT}'
+              path: '$.environment'
+            - lld_macro: '{#SERVICE.NAME}'
+              path: '$.name'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  return JSON.stringify(JSON.parse(value).services.map(function (row) {
+                    return {id: row.id, project: row.project, environment: row.environment, name: row.name};
+                  }));
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - '1h'
+        - uuid: '19301f051f4a4f5fa01ff12494b51ff0'
+          name: 'Discovery of queues'
+          type: DEPENDENT
+          key: 'monitor.queues.discovery'
+          delay: '0'
+          lifetime: '7d'
+          item_prototypes:
+            - uuid: 'f0a43b91c767427ab2096cde5db3dd39'
+              name: '{#PROJECT} {#ENVIRONMENT} {#QUEUE.NAME}: waiting jobs'
+              type: DEPENDENT
+              key: 'monitor.queue.waiting[{#QUEUE.ID}]'
+              delay: '0'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.queues[?(@.id==''{#QUEUE.ID}'')].waiting.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'queue'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+                - tag: 'queue'
+                  value: '{#QUEUE.NAME}'
+            - uuid: '7ad871a11ff04a9c971bac58372a639d'
+              name: '{#PROJECT} {#ENVIRONMENT} {#QUEUE.NAME}: oldest due job'
+              type: DEPENDENT
+              key: 'monitor.queue.oldestdueseconds[{#QUEUE.ID}]'
+              delay: '0'
+              units: 's'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.queues[?(@.id==''{#QUEUE.ID}'')].oldestDueSeconds.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'queue'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+                - tag: 'queue'
+                  value: '{#QUEUE.NAME}'
+              trigger_prototypes:
+                - uuid: 'b85fdcf154524f7eb10250efab55db22'
+                  expression: 'last(/Monitored applications by HTTP/monitor.queue.oldestdueseconds[{#QUEUE.ID}])>{$MONITOR.QUEUE.AGE}'
+                  name: '{#PROJECT} {#ENVIRONMENT} {#QUEUE.NAME}: queue does not move'
+                  status: DISABLED
+                  priority: HIGH
+                  tags:
+                    - tag: 'scope'
+                      value: 'availability'
+            - uuid: '7676e62fe2e34055804ca663521508a1'
+              name: '{#PROJECT} {#ENVIRONMENT} {#QUEUE.NAME}: failures in the last hour'
+              type: DEPENDENT
+              key: 'monitor.queue.failureslasthour[{#QUEUE.ID}]'
+              delay: '0'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.queues[?(@.id==''{#QUEUE.ID}'')].failuresLastHour.first()'
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'monitor.summary'
+              tags:
+                - tag: 'component'
+                  value: 'queue'
+                - tag: 'project'
+                  value: '{#PROJECT}'
+                - tag: 'environment'
+                  value: '{#ENVIRONMENT}'
+                - tag: 'queue'
+                  value: '{#QUEUE.NAME}'
+              trigger_prototypes:
+                - uuid: 'b6aa24cfece1484f8d10955c62906669'
+                  expression: 'last(/Monitored applications by HTTP/monitor.queue.failureslasthour[{#QUEUE.ID}])>{$MONITOR.QUEUE.FAILURES}'
+                  name: '{#PROJECT} {#ENVIRONMENT} {#QUEUE.NAME}: jobs fail'
+                  status: DISABLED
+                  priority: WARNING
+                  tags:
+                    - tag: 'scope'
+                      value: 'availability'
+          master_item:
+            key: 'monitor.summary'
+          lld_macro_paths:
+            - lld_macro: '{#QUEUE.ID}'
+              path: '$.id'
+            - lld_macro: '{#PROJECT}'
+              path: '$.project'
+            - lld_macro: '{#ENVIRONMENT}'
+              path: '$.environment'
+            - lld_macro: '{#QUEUE.NAME}'
+              path: '$.name'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  return JSON.stringify(JSON.parse(value).queues.map(function (row) {
+                    return {id: row.id, project: row.project, environment: row.environment, name: row.name};
+                  }));
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - '1h'
+      tags:
+        - tag: 'class'
+          value: 'application'
+      macros:
+        - macro: '{$MONITOR.QUEUE.AGE}'
+          value: '15m'
+          description: 'Longest wait of the oldest due job.'
+        - macro: '{$MONITOR.QUEUE.FAILURES}'
+          value: '10'
+          description: 'Failed jobs of one queue in an hour.'
+        - macro: '{$MONITOR.SERVER.ERRORS}'
+          value: '1'
+          description: 'Server errors in a minute.'
+        - macro: '{$MONITOR.STALE}'
+          value: '5m'
+          description: 'Longest time without a fresh summary.'
+        - macro: '{$MONITOR.TOKEN}'
+          type: SECRET_TEXT
+          description: 'Token of the export.'
+        - macro: '{$MONITOR.URL}'
+          value: 'https://monitor.example.com'
+          description: 'Address of the monitor without a slash at the end.'
+      valuemaps:
+        - uuid: 'd12cba2732fa4c048114e1210a4876ab'
+          name: 'Monitor status'
+          mappings:
+            - value: '0'
+              newvalue: 'OK'
+            - value: '1'
+              newvalue: 'Warning'
+            - value: '2'
+              newvalue: 'Critical'
+            - value: '3'
+              newvalue: 'Silent'
+            - value: '4'
+              newvalue: 'Unknown'
