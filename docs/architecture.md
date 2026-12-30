@@ -16,6 +16,7 @@ A `Source` turns a delivery into `IncomingEvent` objects. The `EventStore` saves
 | `app/Modules/Export` | Exporters |
 | `app/Modules/Account` | Sign in, setup, members, workspace access |
 | `app/Modules/Live` | Signals that tell open pages what changed |
+| `app/Modules/System` | Settings of the whole installation, administrators, system status, audit log |
 | `app/Modules/SelfCheck` | Health addresses, findings about the monitor itself, outside heartbeat |
 | `app/Http/Api` | Reading and settings endpoints of `docs/api.md` |
 
@@ -61,3 +62,9 @@ A failing hub costs at most half a second and is then left alone for ten seconds
 ## Adding a module
 
 Implement one contract of `app/Core/Contracts` and register the class with `ModuleRegistry` in a service provider. A Composer package does the same from its own provider, so the core never changes.
+
+## System settings
+
+A `SystemSection` describes one page of settings with its rules and the configuration path behind each field. `ConvertsSettings` covers fields whose configuration has another shape, and `TestsSettings` adds a test. An extension registers its own section in the `ModuleRegistry` like every other module.
+
+The saved values live encrypted in `system_settings`. They are laid over `config()` once at the start of a request, before every job of a worker and before every command, with one short query. Every other part of the server keeps reading `config()` and knows nothing about them. A server without that table, and one without a database, uses its own configuration.

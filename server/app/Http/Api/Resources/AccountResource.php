@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Api\Resources;
 
+use App\Core\Enums\AccountSource;
 use App\Http\Api\Support\Access;
 use App\Http\Api\Support\Format;
 use App\Models\Membership;
 use App\Models\User;
+use App\Modules\Account\Support\TwoFactorPolicy;
 
 final class AccountResource
 {
@@ -22,6 +24,9 @@ final class AccountResource
             'pendingEmail' => $user->pending_email,
             'locale' => $user->locale,
             'twoFactorEnabled' => $user->hasEnabledTwoFactorAuthentication(),
+            'isAdministrator' => $user->is_administrator,
+            'source' => $user->source->value,
+            'mustEnableTwoFactor' => TwoFactorPolicy::isMissingFor($user),
         ];
     }
 
@@ -61,6 +66,8 @@ final class AccountResource
             'id' => $membership->id,
             'user' => ['id' => $membership->user->id, 'name' => $membership->user->name, 'email' => $membership->user->email],
             'role' => $membership->role->value,
+            'source' => $isOwner ? $membership->user->source->value : AccountSource::Local->value,
+            'isAdministrator' => $isOwner && $membership->user->is_administrator,
             'isPending' => $membership->isPending(),
             'isBlocked' => $isOwner && $membership->isBlocked(),
             'projectIds' => $isOwner ? $membership->visibleProjectIds() : null,

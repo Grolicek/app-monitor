@@ -20,7 +20,7 @@ use Tests\Feature\Api\Office;
 const PROJECT_PARAMETERS = ['{project}', '{environment}', '{problem}', '{service}', '{event}', '{check}'];
 
 /** Parameters that belong to the whole workspace and are open to owners only. */
-const OWNER_PARAMETERS = ['{channel}', '{export}', '{membership}'];
+const OWNER_PARAMETERS = ['{channel}', '{export}', '{membership}', '{session}'];
 
 /** @return list<array{method: string, uri: string}> */
 function routesOfWorkspace(): array
@@ -83,6 +83,7 @@ it('answers 404 for every record of a project that the member does not see', fun
     $rest = array_fill_keys(OWNER_PARAMETERS, 1);
     $rest['{channel}'] = $this->office->workspace->channels()->create(['type' => 'webhook', 'name' => 'Hook', 'config' => []])->id;
     $rest['{export}'] = $this->office->workspace->exports()->create(['type' => 'zabbix', 'name' => 'Z', 'token_hash' => 'x', 'token_hint' => 'x'])->id;
+    $rest['{session}'] = str_repeat('a', 32);
     $rest['{membership}'] = $this->office->membershipOf($this->office->user)->id;
     $this->actingAs($this->office->limited([$this->office->project], ['role' => $role])->user);
     $walked = ['GET' => 0, 'other' => 0];

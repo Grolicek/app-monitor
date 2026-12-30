@@ -22,6 +22,7 @@ final class InvitationNotification extends Notification implements ShouldBeEncry
         public readonly string $workspaceName,
         public readonly string $inviterName,
         public readonly bool $hasAccount,
+        public readonly bool $usesProvider = false,
     ) {}
 
     /** @return list<string> */
@@ -38,9 +39,11 @@ final class InvitationNotification extends Notification implements ShouldBeEncry
                 'name' => MailText::name($this->inviterName),
                 'workspace' => MailText::name($this->workspaceName),
             ]))
-            ->line($this->hasAccount
-                ? __('Sign in with your account to accept.')
-                : __('Choose a password to create your account.'))
+            ->line(match (true) {
+                $this->hasAccount => __('Sign in with your account to accept.'),
+                $this->usesProvider => __('Sign in with :label to accept.', ['label' => MailText::name((string) config('services.oidc.label'))]),
+                default => __('Choose a password to create your account.'),
+            })
             ->action(__('Open invitation'), $this->url)
             ->line(__('The link works once and for :count days. Do not pass it on.', ['count' => AccountLinks::INVITATION_DAYS]))
             ->line(__('If you did not expect this, you can ignore this message.'));

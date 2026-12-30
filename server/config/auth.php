@@ -112,6 +112,8 @@ return [
     |
     */
 
+    'timebox_duration' => 500_000,
+
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
 ];

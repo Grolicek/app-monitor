@@ -29,6 +29,9 @@ final class ResolveWorkspace
 {
     private const int LONGEST_ID = 18;
 
+    /** No record of its own. The controller looks for it among the sessions of the member in the same path. */
+    private const string SESSION = 'session';
+
     private const int SEEN_PRECISION_MINUTES = 5;
 
     public function handle(Request $request, Closure $next): Response
@@ -46,6 +49,12 @@ final class ResolveWorkspace
         $this->rememberVisit($membership);
 
         foreach ($route->parameters() as $name => $value) {
+            if ($name === self::SESSION) {
+                abort_unless(preg_match('/^[0-9a-f]{32}$/D', (string) $value) === 1, 404);
+
+                continue;
+            }
+
             $record = $name === 'workspace' ? $access->workspace : $this->find($name, (string) $value, $access);
             abort_if($record === null, 404);
             $route->setParameter($name, $record);

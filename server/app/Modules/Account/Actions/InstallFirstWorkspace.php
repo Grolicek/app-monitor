@@ -33,8 +33,15 @@ final readonly class InstallFirstWorkspace
                 return null;
             }
 
-            $user = User::query()->create(['name' => $name, 'email' => mb_strtolower($email), 'password' => $password]);
-            $workspace = Workspace::query()->create(['name' => $workspaceName, 'slug' => $this->slug->for($workspaceName)]);
+            $locale = config('monitor.defaults.locale');
+            $user = new User(['name' => $name, 'email' => mb_strtolower($email), 'password' => $password, 'locale' => $locale]);
+            $user->forceFill(['is_administrator' => true])->save();
+            $workspace = Workspace::query()->create([
+                'name' => $workspaceName,
+                'slug' => $this->slug->for($workspaceName),
+                'locale' => $locale,
+                'timezone' => config('monitor.defaults.timezone'),
+            ]);
             $workspace->memberships()->create(['user_id' => $user->id, 'role' => MemberRole::Owner]);
 
             return $user;

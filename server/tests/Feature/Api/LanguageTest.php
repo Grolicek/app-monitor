@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Core\Contracts\SystemSection;
 use App\Core\ModuleRegistry;
 use App\Http\Api\Support\ModuleConfig;
 use App\Modules\Checks\CheckRunner;
@@ -121,10 +122,13 @@ it('has every text in both languages', function () {
 });
 
 it('has a sentence and a name for every rule of a module', function () {
-    foreach ([ModuleConfig::CHANNELS, ModuleConfig::CHECKS, ModuleConfig::ISSUE_TRACKERS, ModuleConfig::EXPORTERS] as $contract) {
+    foreach ([ModuleConfig::CHANNELS, ModuleConfig::CHECKS, ModuleConfig::ISSUE_TRACKERS, ModuleConfig::EXPORTERS, SystemSection::class] as $contract) {
         foreach (app(ModuleRegistry::class)->all($contract) as $module) {
+            $names = $contract === SystemSection::class ? 'fields.system.'.$module::key() : 'fields.module';
+
             foreach ($module::rules() as $field => $rules) {
-                expect(array_key_exists($field, Lang::get('fields.module', [], 'sk')))->toBeTrue($field);
+                $field = $contract === SystemSection::class ? explode('.', $field)[0] : $field;
+                expect(array_key_exists($field, Lang::get($names, [], 'sk')))->toBeTrue($field);
 
                 foreach (array_filter($rules, is_string(...)) as $rule) {
                     $name = explode(':', $rule)[0];

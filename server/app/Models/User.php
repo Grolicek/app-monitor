@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\Enums\AccountSource;
 use App\Modules\Account\Notifications\ResetPasswordNotification;
+use App\Modules\Account\Support\PasswordPolicy;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -17,11 +19,21 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 use SensitiveParameter;
 
 #[Fillable(['name', 'email', 'password', 'locale'])]
-#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'oidc_issuer', 'oidc_subject'])]
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'oidc_issuer', 'oidc_subject', 'directory_id'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, TwoFactorAuthenticatable;
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'source' => 'local',
+        'is_administrator' => false,
+        'directory_id' => null,
+        'username' => null,
+        'directory_synced_at' => null,
+        'directory_disabled_at' => null,
+    ];
 
     /** @return HasMany<Membership, $this> */
     public function memberships(): HasMany
@@ -46,8 +58,28 @@ class User extends Authenticatable
         return $this->invited_at !== null;
     }
 
+    public function hasLocalPassword(): bool
+    {
+        return $this->source === AccountSource::Local;
+    }
+
+    /**
+     * The directory reported this person as gone or disabled, so no way of signing in works.
+     */
+    public function isDisabledByDirectory(): bool
+    {
+        return $this->directory_disabled_at !== null;
+    }
+
+    /**
+     * Passwords of other sources do not live here, so their accounts receive no link and the request answers as always.
+     */
     public function sendPasswordResetNotification(#[SensitiveParameter] $token): void
     {
+        if (! PasswordPolicy::allows($this)) {
+            return;
+        }
+
         $this->notify(new ResetPasswordNotification($token));
     }
 
@@ -59,6 +91,10 @@ class User extends Authenticatable
             'invited_at' => 'immutable_datetime',
             'two_factor_confirmed_at' => 'immutable_datetime',
             'password' => 'hashed',
+            'source' => AccountSource::class,
+            'directory_synced_at' => 'immutable_datetime',
+            'directory_disabled_at' => 'immutable_datetime',
+            'is_administrator' => 'boolean',
         ];
     }
 }

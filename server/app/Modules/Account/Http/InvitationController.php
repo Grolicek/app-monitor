@@ -8,11 +8,13 @@ use App\Actions\Fortify\PasswordRules;
 use App\Models\Membership;
 use App\Models\User;
 use App\Modules\Account\Actions\AccountLinks;
+use App\Modules\Account\Support\PasswordPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 final class InvitationController
 {
@@ -24,6 +26,7 @@ final class InvitationController
             'workspaceName' => $invitation->workspace->name,
             'name' => $invitation->user->name,
             'email' => $invitation->user->email,
+            'source' => $invitation->user->source->value,
             'hasAccount' => ! $invitation->user->isPending(),
             'expiresAt' => CarbonImmutable::createFromTimestampUTC($request->integer('expires'))->toIso8601ZuluString(),
         ]]);
@@ -49,6 +52,12 @@ final class InvitationController
 
     private function createAccount(Request $request, Membership $invitation): void
     {
+        abort_unless($invitation->user->hasLocalPassword(), 403);
+
+        if (! PasswordPolicy::isOpenToEverybody()) {
+            throw ValidationException::withMessages(['password' => __('Passwords of this server are turned off. Choose a different way to sign in.')]);
+        }
+
         $input = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'password' => PasswordRules::forNewPassword(),

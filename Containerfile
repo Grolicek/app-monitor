@@ -10,7 +10,7 @@ RUN npm run build
 FROM docker.io/library/composer:2 AS composer
 
 FROM docker.io/dunglas/frankenphp:1-php8.5-bookworm AS application
-RUN install-php-extensions pcntl pdo_pgsql \
+RUN install-php-extensions ldap pcntl pdo_pgsql \
     && apt-get update \
     && apt-get install --yes --no-install-recommends unzip \
     && rm -rf /var/lib/apt/lists/* \
@@ -41,7 +41,7 @@ RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/fra
 FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
-        ca-certificates libargon2-1 libcurl4 libonig5 libpq5 libreadline8 libsodium23 libsqlite3-0 libssl3 libstdc++6 libxml2 tini zlib1g \
+        ca-certificates libargon2-1 libcurl4 libldap-2.5-0 libonig5 libpq5 libreadline8 libsodium23 libsqlite3-0 libssl3 libstdc++6 libxml2 tini zlib1g \
     && rm -rf /var/lib/apt/lists/* /var/cache/* /var/log/* \
     && groupadd --gid 10001 monitor \
     && useradd --uid 10001 --gid monitor --no-create-home --home-dir /tmp --shell /usr/sbin/nologin monitor \
@@ -69,6 +69,8 @@ ENV APP_ENV=production \
     MALLOC_ARENA_MAX=2 \
     XDG_CONFIG_HOME=/tmp \
     XDG_DATA_HOME=/data
+ARG MONITOR_VERSION=0.1.0
+ENV MONITOR_VERSION=$MONITOR_VERSION
 WORKDIR /app/server
 USER 10001:10001
 EXPOSE 8080 8443

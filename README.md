@@ -40,6 +40,7 @@ The project is young and its name is a working title.
 |---|---|
 | [Installation](docs/install.md) | Install, connect applications, update, back up, restore |
 | [Operations](docs/operations.md) | Notice when the monitor itself is in trouble |
+| [Directory](docs/directory.md) | Sign in through Active Directory or LDAP |
 | [Agent](docs/agent.md) | The small program beside your applications |
 | [Zabbix](docs/zabbix.md) | The export and its templates |
 | [Extensions](extensions/README.md) | Laravel and Node |

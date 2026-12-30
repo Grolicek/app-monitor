@@ -210,3 +210,25 @@ it('refuses a person without a workspace', function () {
 
     signInWith()->assertRedirect('/login?error=oidc_unknown_member');
 });
+
+it('keeps people out whom the directory disabled', function () {
+    $this->user->forceFill(['source' => 'directory', 'directory_disabled_at' => now(), 'oidc_issuer' => ISSUER, 'oidc_subject' => 'person-1'])->save();
+
+    signInWith()->assertRedirect('/login?error=oidc_unknown_member');
+    $this->assertGuest();
+});
+
+it('links an unconfirmed account that no password opens', function () {
+    $this->user->forceFill(['source' => 'sso', 'email_verified_at' => null])->save();
+
+    signInWith()->assertRedirect('/');
+    expect($this->user->refresh())->oidc_subject->toBe('person-1')->email_verified_at->not->toBeNull();
+});
+
+it('is closed while it is turned off', function () {
+    config(['services.oidc.enabled' => false]);
+
+    $this->get('/auth/oidc/redirect')->assertNotFound();
+    $this->get('/auth/oidc/callback?code=a&state=b')->assertNotFound();
+    $this->getJson('/api/v1/session')->assertJsonPath('oidc.enabled', false);
+});

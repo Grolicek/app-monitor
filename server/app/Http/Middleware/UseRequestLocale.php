@@ -27,7 +27,21 @@ final readonly class UseRequestLocale
             return $user->locale;
         }
 
-        return $request->getPreferredLanguage(self::LOCALES) ?? self::LOCALES[0];
+        $locales = self::inOrderOfPreference();
+
+        return $request->getPreferredLanguage($locales) ?? $locales[0];
+    }
+
+    /**
+     * The first one counts when the browser asks for none of them.
+     *
+     * @return non-empty-list<string>
+     */
+    private static function inOrderOfPreference(): array
+    {
+        $default = config('monitor.defaults.locale');
+
+        return in_array($default, self::LOCALES, true) ? [$default, ...array_values(array_diff(self::LOCALES, [$default]))] : self::LOCALES;
     }
 
     public function handle(Request $request, Closure $next): Response

@@ -45,6 +45,7 @@ function recordsOf(Office $office): array
         '{channel}' => $office->workspace->channels()->create(['type' => 'webhook', 'name' => 'Hook', 'config' => ['url' => 'https://example.com', 'secret' => 'x']])->id,
         '{export}' => $office->workspace->exports()->create(['type' => 'zabbix', 'name' => 'Zabbix', ...$secret])->id,
         '{membership}' => Membership::query()->where('workspace_id', $office->workspace->id)->value('id'),
+        '{session}' => str_repeat('a', 32),
     ];
 }
 
@@ -106,7 +107,7 @@ it('lets every role do only its part', function () {
     }
 
     foreach ($statuses['viewer'] as $route => $status) {
-        $isReading = str_starts_with($route, 'GET') && preg_match('#/(channels|exports|health|issue-connection)$#', $route) !== 1;
+        $isReading = str_starts_with($route, 'GET') && preg_match('#/(directory/people|members/\{membership\}|audit|channels|exports|health|issue-connection)$#', $route) !== 1;
         $isOwnSetting = str_ends_with($route, '/notifications/mine');
         expect($status)->toBe($isReading || $isOwnSetting ? 200 : 403, "viewer {$route}");
     }

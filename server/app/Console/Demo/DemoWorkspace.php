@@ -41,6 +41,7 @@ final class DemoWorkspace
         private readonly EventWriter $events,
         private readonly DemoRandom $random,
         private readonly DemoPeople $people,
+        private readonly DemoHistory $history,
     ) {}
 
     public function replace(#[SensitiveParameter] string $password): Workspace
@@ -69,6 +70,7 @@ final class DemoWorkspace
             }
 
             $this->people->addOthers($workspace, $now);
+            $this->history->write($workspace, $now);
             $colleague = User::query()->where('email', DemoPeople::COLLEAGUE_EMAIL)->firstOrFail();
             $this->checks($environments, $now);
             $connection = $workspace->projects()->where('slug', 'shop')->firstOrFail()->issueConnection()->create([
@@ -108,6 +110,7 @@ final class DemoWorkspace
             throw new RuntimeException('A workspace with the address demo exists and was not created by this command.');
         }
 
+        $this->history->forget($previous);
         $previous->delete();
     }
 

@@ -11,7 +11,7 @@ final class WorkspaceSlug
 {
     private const array RESERVED = [
         'account', 'api', 'auth', 'build', 'confirm-email', 'export', 'forgot-password', 'healthz', 'invitations', 'login', 'logout',
-        'profile', 'readyz', 'reset-password', 'setup', 'status', 'two-factor-challenge',
+        'profile', 'readyz', 'reset-password', 'setup', 'status', 'system', 'two-factor-challenge',
         'unreachable', 'up', 'user',
     ];
 

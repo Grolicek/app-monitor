@@ -15,6 +15,7 @@ final readonly class OidcSettings
         #[SensitiveParameter] public string $clientSecret,
         public string $label,
         public array $scopes,
+        public bool $isAllowed = true,
     ) {}
 
     public static function fromConfig(): self
@@ -25,11 +26,12 @@ final readonly class OidcSettings
             config('services.oidc.client_secret'),
             config('services.oidc.label'),
             config('services.oidc.scopes'),
+            (bool) config('services.oidc.enabled', true),
         );
     }
 
     public function isEnabled(): bool
     {
-        return $this->issuer !== '' && $this->clientId !== '' && $this->clientSecret !== '';
+        return $this->isAllowed && $this->issuer !== '' && $this->clientId !== '' && $this->clientSecret !== '';
     }
 }

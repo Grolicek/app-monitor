@@ -67,30 +67,12 @@ final readonly class ModuleConfig
     public function validate(Workspace $workspace, string $contract, string $type, array $input, array $stored = []): array
     {
         $module = $this->registry->all($contract)[$type];
-        $keptSecrets = [];
 
-        foreach ($this->forms->namesOfType($module, 'secret') as $secret) {
-            if (($input[$secret] ?? null) === null && isset($stored[$secret])) {
-                $input[$secret] = $stored[$secret];
-                $keptSecrets[] = $secret;
-            }
+        try {
+            $config = $this->validateValues($contract, $type, $input, $stored, __('fields.module'));
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(Arr::prependKeysWith($exception->errors(), 'config.'));
         }
-
-        $validator = Validator::make($input, $module::rules(), attributes: __('fields.module'));
-
-        if ($keptSecrets !== [] && $this->hasNewAddress($module, $stored, $input)) {
-            $validator->after(function (ValidatorContract $validator) use ($keptSecrets): void {
-                foreach ($keptSecrets as $secret) {
-                    $validator->errors()->add($secret, __('fields.secret_again', ['field' => __("fields.module.{$secret}")]));
-                }
-            });
-        }
-
-        if ($validator->fails()) {
-            throw ValidationException::withMessages(Arr::prependKeysWith($validator->errors()->toArray(), 'config.'));
-        }
-
-        $config = $validator->validated();
 
         foreach ($this->forms->namesOfType($module, 'project_list') as $name) {
             $this->ensureOwnProjects($workspace, (array) ($config[$name] ?? []), "config.{$name}");
@@ -101,6 +83,41 @@ final readonly class ModuleConfig
         }
 
         return $config;
+    }
+
+    /**
+     * The same for a module that belongs to no workspace. The errors carry the plain names of the fields.
+     *
+     * @param  class-string  $contract
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $stored
+     * @param  array<string, string>  $labels  The names of the fields in the errors.
+     * @return array<string, mixed>
+     */
+    public function validateValues(string $contract, string $type, array $input, array $stored, array $labels): array
+    {
+        $module = $this->registry->all($contract)[$type];
+        $rules = $module::rules();
+        $keptSecrets = [];
+
+        foreach ($this->forms->namesOfType($module, 'secret') as $secret) {
+            if (($input[$secret] ?? null) === null && filled($stored[$secret] ?? null)) {
+                $input[$secret] = $stored[$secret];
+                $rules[$secret] = ['required'];
+                $keptSecrets[] = $secret;
+            }
+        }
+
+        $lostSecrets = array_filter($keptSecrets, fn (string $secret): bool => $this->hasNewAddress($module, $secret, $stored, $input));
+        $validator = Validator::make($input, $rules, attributes: $labels);
+
+        $validator->after(function (ValidatorContract $validator) use ($lostSecrets, $labels): void {
+            foreach ($lostSecrets as $secret) {
+                $validator->errors()->add($secret, __('fields.secret_again', ['field' => $labels[$secret] ?? $secret]));
+            }
+        });
+
+        return $validator->validate();
     }
 
     /**
@@ -122,13 +139,19 @@ final readonly class ModuleConfig
     }
 
     /**
+     * A secret belongs to every address of its module unless its field names the ones that receive it.
+     *
      * @param  class-string  $module
      * @param  array<string, mixed>  $before
      * @param  array<string, mixed>  $after
      */
-    private function hasNewAddress(string $module, array $before, array $after): bool
+    private function hasNewAddress(string $module, string $secret, array $before, array $after): bool
     {
-        $addresses = array_filter($this->forms->fields($module), fn (array $field): bool => isset($field['isAddress']));
+        $fields = array_column($this->forms->fields($module), null, 'name');
+        $receivers = $fields[$secret]['sentTo'] ?? null;
+        $addresses = array_filter($fields, fn (array $field): bool => $receivers === null
+            ? isset($field['isAddress'])
+            : in_array($field['name'], $receivers, true));
 
         return $this->differs($addresses, $before, $after);
     }
@@ -153,7 +176,7 @@ final readonly class ModuleConfig
 
     private function comparable(mixed $value): string
     {
-        return is_scalar($value) ? rtrim((string) $value, '/') : (string) json_encode($value);
+        return is_scalar($value) || $value === null ? rtrim((string) $value, '/') : (string) json_encode($value);
     }
 
     /** @param  array<mixed>  $projectIds */

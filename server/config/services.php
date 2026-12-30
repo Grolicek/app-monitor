@@ -36,6 +36,7 @@ return [
     ],
 
     'oidc' => [
+        'enabled' => (bool) env('MONITOR_OIDC_ENABLED', filled(env('MONITOR_OIDC_ISSUER')) && filled(env('MONITOR_OIDC_CLIENT_ID'))),
         'issuer' => rtrim((string) env('MONITOR_OIDC_ISSUER', ''), '/'),
         'client_id' => (string) env('MONITOR_OIDC_CLIENT_ID', ''),
         'client_secret' => (string) env('MONITOR_OIDC_CLIENT_SECRET', ''),

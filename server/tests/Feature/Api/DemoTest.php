@@ -5,10 +5,12 @@ declare(strict_types=1);
 use App\Console\Demo\DemoWorkspace;
 use App\Core\Enums\ProblemKind;
 use App\Core\Enums\ProblemState;
+use App\Models\AuditEntry;
 use App\Models\NotificationDelivery;
 use App\Models\Problem;
 use App\Models\User;
 use App\Models\Workspace;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Api\Office;
 
 it('creates the demo and replaces only its own workspace', function () {
@@ -74,4 +76,16 @@ it('adds the missing people to an existing demo and leaves the rest alone', func
     User::query()->where('email', 'peter@example.com')->sole()->memberships()->delete();
     $this->artisan('monitor:demo', ['--people' => true])->assertSuccessful();
     expect($list())->toHaveCount(6)->and($demo->project->fresh())->not->toBeNull();
+});
+
+it('shows every source, places of sign in and a history of the demo', function () {
+    $this->artisan('monitor:demo', ['--password' => 'demo-password'])->assertSuccessful();
+    $this->artisan('monitor:demo', ['--password' => 'demo-password'])->assertSuccessful();
+    $workspace = Workspace::query()->where('slug', 'demo')->sole();
+    $sources = $workspace->memberships()->with('user')->get()->pluck('user.source.value')->countBy()->all();
+
+    expect($sources)->toEqual(['local' => 2, 'directory' => 2, 'sso' => 2])
+        ->and(DB::table('sessions')->count())->toBe(4)
+        ->and(AuditEntry::query()->where('workspace_id', $workspace->id)->count())->toBe(7)
+        ->and(User::query()->where('is_administrator', true)->sole()->email)->toBe(DemoWorkspace::OWNER_EMAIL);
 });

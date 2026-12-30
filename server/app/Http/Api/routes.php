@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use App\Http\Api\Controllers\ChannelController;
 use App\Http\Api\Controllers\CheckController;
+use App\Http\Api\Controllers\DirectoryPeopleController;
 use App\Http\Api\Controllers\EnvironmentController;
 use App\Http\Api\Controllers\ExportController;
 use App\Http\Api\Controllers\HealthController;
 use App\Http\Api\Controllers\IssueConnectionController;
+use App\Http\Api\Controllers\MemberAccountController;
 use App\Http\Api\Controllers\MemberController;
 use App\Http\Api\Controllers\MetricController;
 use App\Http\Api\Controllers\MyNotificationsController;
@@ -18,6 +20,7 @@ use App\Http\Api\Controllers\ProjectController;
 use App\Http\Api\Controllers\ServiceController;
 use App\Http\Api\Controllers\SettingsController;
 use App\Http\Api\Controllers\WorkController;
+use App\Modules\System\Http\AuditController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('overview', OverviewController::class);
@@ -87,8 +90,16 @@ Route::middleware('role:owner')->group(function (): void {
     Route::post('exports/{export}/token', [ExportController::class, 'token']);
 
     Route::post('members', [MemberController::class, 'store'])->middleware('throttle:invitations');
+    Route::get('directory/people', DirectoryPeopleController::class)->middleware('throttle:directory');
+    Route::get('members/{membership}', [MemberAccountController::class, 'show']);
+    Route::patch('members/{membership}/account', [MemberAccountController::class, 'update'])->middleware('throttle:directory');
+    Route::post('members/{membership}/account/password-link', [MemberAccountController::class, 'sendPasswordLink'])->middleware('throttle:invitations');
+    Route::delete('members/{membership}/account/two-factor', [MemberAccountController::class, 'removeTwoFactor']);
+    Route::delete('members/{membership}/account/sessions', [MemberAccountController::class, 'endSessions']);
+    Route::delete('members/{membership}/account/sessions/{session}', [MemberAccountController::class, 'endSession']);
     Route::patch('members/{membership}', [MemberController::class, 'update']);
     Route::delete('members/{membership}', [MemberController::class, 'destroy']);
 
     Route::patch('settings', [SettingsController::class, 'update']);
+    Route::get('audit', [AuditController::class, 'workspace']);
 });

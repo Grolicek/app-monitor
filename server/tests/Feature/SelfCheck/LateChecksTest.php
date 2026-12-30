@@ -45,7 +45,7 @@ it('blames the scheduler alone when it stands still', function () {
 });
 
 it('frees the lock of a killed command before it is due twice more', function () {
-    $longest = ['checks:run' => 2, 'exports:summarize' => 2, 'monitor:prune' => 55, 'issues:sync' => 10];
+    $longest = ['checks:run' => 2, 'exports:summarize' => 2, 'monitor:prune' => 55, 'issues:sync' => 10, 'monitor:directory-sync' => 55];
     $locked = collect(app(Schedule::class)->events())->filter(fn ($event) => $event->withoutOverlapping);
 
     expect($locked)->not->toBeEmpty();

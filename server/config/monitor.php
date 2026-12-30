@@ -6,6 +6,8 @@ return [
 
     'product' => json_decode((string) file_get_contents(base_path('../product.json')), true),
 
+    'version' => env('MONITOR_VERSION', '0.1.0'),
+
     'ingest' => [
         'session_ttl_seconds' => 3600,
         'maximum_bytes' => (int) env('MONITOR_INGEST_MAXIMUM_BYTES', 25_000_000),
@@ -38,6 +40,40 @@ return [
         'slow_route_minutes' => 15,
         'certificate_warning_days' => 21,
         'certificate_critical_days' => 7,
+    ],
+
+    'defaults' => [
+        'name' => json_decode((string) file_get_contents(base_path('../product.json')), true)['name'],
+        'locale' => env('APP_LOCALE', 'en'),
+        'timezone' => env('MONITOR_TIMEZONE', 'UTC'),
+    ],
+
+    'directory' => [
+        'is_enabled' => (bool) env('MONITOR_DIRECTORY_ENABLED', false),
+        'label' => env('MONITOR_DIRECTORY_LABEL', 'Active Directory'),
+        'hosts' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('MONITOR_DIRECTORY_HOSTS', ''))))),
+        'port' => (int) env('MONITOR_DIRECTORY_PORT', 636),
+        'encryption' => env('MONITOR_DIRECTORY_ENCRYPTION', 'ldaps'),
+        'verifies_certificate' => (bool) env('MONITOR_DIRECTORY_VERIFIES_CERTIFICATE', true),
+        'ca_certificate' => env('MONITOR_DIRECTORY_CA_CERTIFICATE'),
+        'base_dn' => env('MONITOR_DIRECTORY_BASE_DN'),
+        'bind_username' => env('MONITOR_DIRECTORY_BIND_USERNAME'),
+        'bind_password' => env('MONITOR_DIRECTORY_BIND_PASSWORD'),
+        'user_filter' => env('MONITOR_DIRECTORY_USER_FILTER', '(&(objectCategory=person)(objectClass=user))'),
+        'username_attribute' => env('MONITOR_DIRECTORY_USERNAME_ATTRIBUTE', 'sAMAccountName'),
+        'name_attribute' => env('MONITOR_DIRECTORY_NAME_ATTRIBUTE', 'displayName'),
+        'email_attribute' => env('MONITOR_DIRECTORY_EMAIL_ATTRIBUTE', 'mail'),
+        'id_attribute' => env('MONITOR_DIRECTORY_ID_ATTRIBUTE', 'objectGUID'),
+        'creates_accounts' => false,
+        'workspace_id' => null,
+        'group_roles' => [],
+        'default_role' => null,
+        'syncs_hourly' => true,
+    ],
+
+    'security' => [
+        'allows_password_sign_in' => (bool) env('MONITOR_ALLOW_PASSWORD_SIGN_IN', true),
+        'requires_two_factor' => env('MONITOR_REQUIRE_TWO_FACTOR', 'nobody'),
     ],
 
     'health' => [

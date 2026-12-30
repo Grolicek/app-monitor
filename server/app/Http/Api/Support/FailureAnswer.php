@@ -28,6 +28,12 @@ final class FailureAnswer
             return $response;
         }
 
-        return $response->setData([...$response->getData(true), 'message' => __("errors.{$status}", [], $locale)]);
+        $data = $response->getData(true);
+
+        if (isset($data['code'])) {
+            return $response;
+        }
+
+        return $response->setData([...$data, 'message' => __("errors.{$status}", [], $locale)]);
     }
 }

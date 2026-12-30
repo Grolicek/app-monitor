@@ -14,14 +14,16 @@ Roles: a viewer reads, a member also acts on problems, an owner also changes set
 
 | Method and path | Body or query | Answer |
 |---|---|---|
-| `GET /api/v1/session` | | `{product: {name, slug}, user: User or null, workspaces: [{id, slug, name, role}], oidc: {enabled, label}, mailEnabled: bool, setupRequired: bool}`, open to guests |
-| `POST /login` | `email, password, remember` | `{two_factor: bool}` from Fortify |
+| `GET /api/v1/session` | | `{product: {name, slug}, user: User or null, workspaces: [{id, slug, name, role}], oidc: {enabled, label}, signIn: {password: bool, directory: {enabled, label}, usesUsername: bool}, mailEnabled: bool, setupRequired: bool}`, open to guests |
+| `POST /login` | `email, password, remember`, where `email` holds an address or the user name of the directory | `{two_factor: bool}` from Fortify |
 | `POST /two-factor-challenge` | `code` or `recovery_code` | 204 |
 | `POST /logout` | | 204 |
 | `POST /api/v1/setup` | `workspaceName, name, email, password, password_confirmation` | first owner, works only while no user exists |
 | `GET /auth/oidc/redirect` | `next` optional, a path of this server | browser redirect |
 
-`User` is `{id, name, email, isEmailConfirmed, pendingEmail, locale, twoFactorEnabled}`. Fortify also serves `/user/two-factor-authentication`, `/user/two-factor-qr-code`, `/user/two-factor-recovery-codes`, `/user/confirmed-two-factor-authentication`, `/user/confirm-password`, `/user/password` and `/user/profile-information`.
+`User` is `{id, name, email, isEmailConfirmed, pendingEmail, locale, twoFactorEnabled, isAdministrator, source, mustEnableTwoFactor}`. `source` is `local`, `directory` or `sso` and decides how the person signs in. While `mustEnableTwoFactor` is true, every path of a workspace and of the system answers 403 with `{message, code: "two_factor_required"}`. It stays false for `sso`, because the provider asks for the second factor. `signIn.password` tells whether everybody may use a password of this server. Administrators may in any case.
+
+ Fortify also serves `/user/two-factor-authentication`, `/user/two-factor-qr-code`, `/user/two-factor-recovery-codes`, `/user/confirmed-two-factor-authentication`, `/user/confirm-password`, `/user/password` and `/user/profile-information`.
 
 | Method and path | Body or query | Answer |
 |---|---|---|
@@ -30,14 +32,17 @@ Roles: a viewer reads, a member also acts on problems, an owner also changes set
 | `POST /api/v1/email-confirmation/mail` | | 204, sends the link for the waiting or the unconfirmed address again |
 | `DELETE /api/v1/email-confirmation` | | 204, cancels the waiting change |
 | `PUT /user/password` | `current_password, password, password_confirmation` | 200 |
+| `GET /api/v1/account/sessions` | | list of `AccountSession`, the places where the person is signed in |
+| `DELETE /api/v1/account/sessions` | | 204, ends all others |
+| `DELETE /api/v1/account/sessions/{id}` | | 204, ends one, and the present one signs out |
 | `POST /forgot-password` | `email` | 200 with the same answer for an unknown address |
 | `POST /reset-password` | `token, email, password, password_confirmation` | 200, the mail links to the page `/reset-password/{token}?email=` |
-| `GET /api/v1/invitations/{membership}` | `expires, mailed, signature` | `{data: {workspaceName, name, email, hasAccount, expiresAt}}`, open to guests, 403 when the link is wrong or expired, 410 when it was used |
-| `POST /api/v1/invitations/{membership}` | query `expires, mailed, signature`, body `name, password, password_confirmation` without an account and no body with one | 204, sets the password and signs a new person in. A person with an account has to be signed in to it, otherwise 401 or 403 |
+| `GET /api/v1/invitations/{membership}` | `expires, mailed, signature` | `{data: {workspaceName, name, email, source, hasAccount, expiresAt}}`, open to guests, 403 when the link is wrong or expired, 410 when it was used |
+| `POST /api/v1/invitations/{membership}` | query `expires, mailed, signature`, body `name, password, password_confirmation` without an account and no body with one | 204, sets the password and signs a new person in. A new person with the source `sso` receives 403 here and accepts by signing in through the provider. A person with an account has to be signed in to it, otherwise 401 or 403 |
 
 The invitation link opens the page `/invitations/{membership}?expires=&mailed=&signature=`, which passes the values on in this order. `mailed` is present only in a link that left by mail, and it confirms the address of the person who uses it.
 
-A new address of an account counts after a press on the page `/confirm-email?address=&expires=&signature=`, which opens from a mail to the new address and works for 24 hours. The present address stays active until then and receives a message about the request and about the change. A new password cancels a waiting change. A sign in through OpenID Connect that fails returns to `/login?error=` with `oidc_failed`, `oidc_unverified_email`, `oidc_unverified_account` or `oidc_unknown_member`. The first sign in links only to an account whose address is confirmed, or to an invited person without an account. The two factor paths answer 423 until the password was confirmed through `/user/confirm-password`.
+A new address of an account counts after a press on the page `/confirm-email?address=&expires=&signature=`, which opens from a mail to the new address and works for 24 hours. The present address stays active until then and receives a message about the request and about the change. A new password cancels a waiting change. A sign in through OpenID Connect that fails returns to `/login?error=` with `oidc_failed`, `oidc_unverified_email`, `oidc_unverified_account` or `oidc_unknown_member`. The first sign in links only to an account whose address is confirmed, or to an invited person without an account. An account with the source `sso` needs no confirmed address, because no password opens it. A person of the directory or of `sso` changes the language here, and a different name, address or password answers 422. The two factor paths answer 423 until the password was confirmed through `/user/confirm-password`.
 
 ## Live signals
 
@@ -151,12 +156,23 @@ interface Queue { id: number; connection: string; name: string; status: Status; 
 interface ScheduledTask { id: number; groupHash: string; name: string; cron: string; timezone: string; status: Status; lastStatus: string | null; lastRunAt: string | null; lastDurationMs: number | null; runningSince: string | null; nextDueAt: string | null; consecutiveFailures: number }
 interface NotificationSettings { isEnabled: boolean; minimumSeverity: Severity; projectIds: number[] | null }   // null means every project the person sees
 interface MyNotifications extends NotificationSettings { email: string; isMailReady: boolean }   // whether this server can send mail
+interface AccountSession { id: string; ip: string | null; browser: string | null; system: string | null; lastActiveAt: string; isCurrent: boolean }   // the id is no real session id
 interface Member {
   id: number; user: { id: number; name: string; email: string }; role: 'owner' | 'member' | 'viewer'
+  source: 'local' | 'directory' | 'sso'; isAdministrator: boolean
   isPending: boolean; isBlocked: boolean
   projectIds: number[] | null                // null means every project, always null for owners
   hasTwoFactor: boolean; lastSeenAt: string | null; invitedAt: string | null
   notifications: NotificationSettings
+}
+interface MemberDetail extends Member {
+  account: {
+    username: string | null; locale: string; isEmailConfirmed: boolean; createdAt: string; directorySyncedAt: string | null
+    isSsoLinked: boolean; workspaces: string[] | null   // names, for administrators only
+  }
+  sessions: AccountSession[]                 // empty for a reader who may not manage the account
+  can: { manageAccount: boolean; changeSource: boolean; setAdministrator: boolean; remove: boolean }
+  sources: ('local' | 'directory' | 'sso')[] // the ones that work at the moment, and the present one
 }
 interface EventSummary { id: number; type: string; name: string; status: string | null; statusCode: number | null; durationMs: number | null; occurredAt: string; host: string | null; release: string | null; traceId: string | null }
 ```
@@ -209,7 +225,32 @@ Channels, exports and issue connections are readable by owners only.
 - When a member loses a project or is blocked, the problems assigned to them there become free.
 - The last active owner cannot be blocked, demoted or removed. Pending and blocked owners do not count.
 - `lastSeenAt` is exact to five minutes.
-- Only owners read the complete record. For others `isBlocked` and `hasTwoFactor` are `false`, `projectIds`, `lastSeenAt` and `invitedAt` are `null`, `notifications` holds the defaults except in the own row, and blocked people are missing.
+- Only owners read the complete record. For others `isBlocked`, `hasTwoFactor` and `isAdministrator` are `false`, `source` is `local`, `projectIds`, `lastSeenAt` and `invitedAt` are `null`, `notifications` holds the defaults except in the own row, and blocked people are missing.
+
+### Accounts of members
+
+All paths are open to owners only.
+
+| Method and path | Body or query | Answer |
+|---|---|---|
+| `GET /members/{membership}` | | `MemberDetail` |
+| `PATCH /members/{membership}/account` | any of `name, email, source, username, isAdministrator` | `MemberDetail` with `resetUrl` and `isMailed` |
+| `POST /members/{membership}/account/password-link` | | `{isMailed, url}`, where `url` is `null` when the link was mailed |
+| `DELETE /members/{membership}/account/two-factor` | | 204 |
+| `DELETE /members/{membership}/account/sessions` | | 204, ends all places |
+| `DELETE /members/{membership}/account/sessions/{id}` | | 204, ends one |
+| `GET /directory/people` | `search` with at least 2 characters | list of up to 20 `{username, name, email, isMember}`, 422 on `search` when the directory is off or silent |
+
+- An owner manages an account that belongs only to this workspace. Administrators manage every account except the own one, which has the profile. An account that another workspace shares, an administrator and a person who has not accepted the invitation with an existing account answer 403.
+- The source of the own account may be changed here, and the present place stays signed in.
+- The source `directory` needs a `username` that exists in the directory. Name and address follow the directory from then on. The sources `local` and `sso` drop the connection to it.
+- The source `local` mails a link for a new password. Only a server without mail returns it once as `resetUrl`. A link that passed through the hands of an owner does not confirm the address.
+- A new source ends every place where the person is signed in. A block and a removal do the same when the person has no other workspace and is no administrator. A new password ends all other places.
+- A new address is unconfirmed, and the present one receives a message.
+- Only administrators change `isAdministrator`, otherwise the answer is 403. The last active one stays.
+- `POST /members` also takes `source`, and `username` for a person of the directory. This person is active at once, needs no `name` and `email`, and the answer has no link. An unknown user name, or an address that belongs to a different account, answers 422 on `username`.
+
+`docs/directory.md` explains the rules of the directory.
 
 ### Personal mail
 
@@ -226,7 +267,65 @@ A deleted project or environment disappears at once and its token stops working.
 
 The demo workspace is never evaluated and sends nothing. A test message, a new issue and a proposed fix answer 422 there.
 
-`ModuleForm` is `{key, fields: [{name, type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'select' | 'project_list' | 'environment_list', required, options?, default?, isAddress?}]}`. The interface translates labels from the module key and field name.
+`ModuleForm` is `{key, fields: [{name, type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'select' | 'project_list' | 'environment_list', required, options?, default?, isAddress?, sentTo?}]}`. A section of the system also uses the types `text_list` and `group_role_list`, and `sentTo` names the addresses that receive a secret. The interface translates labels from the module key and field name.
+
+## System
+
+These paths start with `/api/v1/system` and are open to administrators only. Everybody else receives 403.
+
+| Method and path | Body or query | Answer |
+|---|---|---|
+| `GET /settings` | | list of `{section, isChanged, updatedAt, updatedBy: {id, name} or null}` |
+| `GET /settings/{section}` | | `SystemSection` |
+| `PUT /settings/{section}` | the values of the section | `SystemSection` |
+| `DELETE /settings/{section}` | | `SystemSection` with the values of the server |
+| `POST /settings/{section}/test` | `{values, input}` | `{isOk, message, details: [{label, value}]}` for `mail`, `directory` and `sso`, 404 for the others |
+| `GET /status` | | `{version, startedChecks: [{key, status, value, at}], facts: [{key, value}]}` |
+| `GET /workspaces` | | list of `SystemWorkspace` |
+| `POST /workspaces` | `name, locale, timezone` | 201 with `SystemWorkspace`, the caller becomes the owner |
+| `POST /workspaces/{id}/join` | | `SystemWorkspace`, the caller becomes an owner |
+| `GET /audit` | `cursor` | list of `AuditEntry` |
+
+Owners read the entries of their workspace at `GET /api/v1/workspaces/{workspace}/audit` with `member` and `cursor`. `member` is the id of a membership and finds what this person did and what was done to the person.
+
+```ts
+interface SystemSection {
+  section: string
+  values: Record<string, unknown>            // a secret is always null
+  secrets: Record<string, boolean>           // whether each secret has a value
+  origins: Record<string, 'interface' | 'server' | 'default'>
+  fields: ModuleForm['fields']
+  updatedAt: string | null
+  updatedBy: { id: number; name: string } | null
+}
+
+interface SystemWorkspace { id: number; slug: string; name: string; users: number; projects: number; role: 'owner' | 'member' | 'viewer' | null; createdAt: string }
+
+interface AuditEntry {
+  id: number; action: string
+  actor: { id: number | null; name: string } | null      // null for the terminal and the server itself
+  subject: { type: string; id: number | null; name: string } | null
+  changes: { field: string; before: unknown; after: unknown }[]   // both are null for a secret
+  ip: string | null; createdAt: string
+}
+```
+
+| Section | Fields |
+|---|---|
+| `general` | `name, url, locale, timezone` |
+| `mail` | `driver` with `none`, `smtp` or `graph`, `fromAddress, fromName, host, port, encryption` with `none`, `starttls` or `tls`, `username, password, tenant, clientId, authentication` with `secret` or `certificate`, `clientSecret, certificate, certificateKey, certificatePassphrase, mailbox, savesToSentItems` |
+| `directory` | `isEnabled, label, hosts, port, encryption` with `none`, `starttls` or `ldaps`, `verifiesCertificate, caCertificate, baseDn, bindUsername, bindPassword, userFilter, usernameAttribute, nameAttribute, emailAttribute, idAttribute, createsAccounts, workspaceId, groupRoles: [{group, role}], defaultRole, syncsHourly` |
+| `sso` | `isEnabled, label, issuer, clientId, clientSecret, scopes` as one text with spaces |
+| `security` | `allowsPasswordSignIn, requiresTwoFactor` with `nobody`, `owners` or `everyone`, `sessionMinutes, allowsPrivateNetworks` |
+| `data` | `eventDays, metricDays, queueSampleDays, maximumMegabytes, requestsPerMinute` |
+| `alerting` | `escalateAfterMinutes, reminderHours, quietMinutesAfterRelease, resolveAfterDays, watchdogUrl, healthToken` |
+
+- The secrets are `password`, `clientSecret`, `certificate`, `certificateKey`, `certificatePassphrase`, `bindPassword` and `healthToken`. A secret sent as `null` keeps the present one. It answers 422 when the address that receives it changes, and then it has to be entered again. DELETE is the way to remove one.
+- A missing field returns to the value of the server.
+- The test uses the values of the body without saving them, and it always answers 200 with a sentence. Values that are not valid appear in `details`. `input` is `{to}` for `mail` and `{username}` for `directory`, where the user name is optional.
+- `certificate` is PEM text. It is secret because such a text may hold the key as well.
+- The keys of the status are `database`, `queue`, `failedJobs`, `scheduler`, `live`, `mail`, `directory` and `storage`, and `unknown` stands for a part that is turned off. The facts are `phpVersion`, `databaseVersion`, `databaseBytes`, `events`, `users`, `workspaces` and `url`. A large number of events is an estimate.
+- Actions recorded here are `settings.updated`, `settings.reset`, `workspace.created`, `workspace.joined`, `workspace.updated` and `account.changed`.
 
 ## Machines
 

@@ -51,9 +51,21 @@ curl -fsSL https://get.docker.com | sudo sh
 
 Every role applies missing database migrations when it starts. A lock in the database lets only one of them do it.
 
+## Settings of the installation
+
+The person who creates the first workspace is an administrator and finds the settings of the whole installation under System. They cover the name and address, mail, a directory, single sign on, security, the storage of data and alerting. Every page can be tested before it is saved.
+
+- A value from `.env` is the starting value. A page saved in the interface wins over it, and the page offers a way back to the values of the server.
+- A saved change counts at once for every role, also for a running worker. Nothing has to be restarted. A change in `.env` still needs `docker compose up --detach`.
+- Secrets are stored encrypted with `APP_KEY` and are never shown again. A new server address asks for its secret again.
+- The database, `APP_KEY`, `MONITOR_LIVE_HUB`, `MONITOR_DOMAIN` and `MONITOR_TRUSTED_PROXIES` stay in `.env`, because the server needs them to start.
+- The address on the page General is the one used in links. It does not obtain a certificate and does not open a port.
+
+[Operations](operations.md#a-way-back-in) shows how to undo a wrong value from the terminal.
+
 ## The first alert
 
-1. Open Settings, Notifications and add a channel. Channels are for shared places. Each person can also turn on own mail for chosen projects. A webhook, a Nextcloud Talk conversation and mail are available. Mail needs the `MAIL_` lines in `.env` first, and `docker compose up --detach` after changing them. [Mail through Microsoft 365](#mail-through-microsoft-365) needs no SMTP. `docker compose exec web php artisan monitor:mail you@example.com` sends a test message.
+1. Open Settings, Notifications and add a channel. Channels are for shared places. Each person can also turn on own mail for chosen projects. A webhook, a Nextcloud Talk conversation and mail are available. Mail needs a mail server first, either on the page Mail under System or in the `MAIL_` lines of `.env`. [Mail through Microsoft 365](#mail-through-microsoft-365) needs no SMTP. `docker compose exec web php artisan monitor:mail you@example.com` sends a test message.
 2. Press Send test.
 3. Open Settings, Projects, create a project with the platform `other` and turn observe mode off. Observe mode shows problems and sends nothing.
 4. Add an environment, mark it as production and copy its token.
@@ -150,6 +162,8 @@ The units in `packaging/quadlet` run without root. They need Podman 5.
 The sections below use Docker Compose. With Podman, `podman exec monitor-web` takes the place of `docker compose exec web`, and `systemctl --user restart monitor-web monitor-worker monitor-scheduler` takes the place of `docker compose up --detach`.
 
 ## Mail through Microsoft 365
+
+This page uses `.env`. The page Mail under System takes the same values, with the certificate and its key as PEM text.
 
 With `MAIL_MAILER=graph` every message leaves through Microsoft Graph. The monitor signs in as an application, either with a client secret or with a certificate. The steps in Microsoft 365 are untested here.
 
@@ -351,7 +365,7 @@ Measured on one host with 12 processors.
 - One batch of 25 MB, the largest one accepted, takes up to 384 MB in the web role for a few seconds. Memory returns with the following requests.
 - One processor stores about 6000 records in a second and answers about 25 overviews in a second.
 - An event takes about 0.8 kB on disk. With 400,000 events a day and 14 days of raw events, plan 6 GB for them and 20 GB in total.
-- `MONITOR_EVENT_DAYS` is the first setting to change when the disk fills up.
+- The days of events on the page Data under System, or `MONITOR_EVENT_DAYS`, are the first setting to change when the disk fills up.
 
 | Setting of the web role | Default | Meaning |
 |---|---|---|

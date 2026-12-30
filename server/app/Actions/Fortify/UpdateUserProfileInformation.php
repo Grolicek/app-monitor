@@ -9,6 +9,7 @@ use App\Modules\Account\Actions\EmailConfirmation;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\UpdatesUserProfileInformation;
 
 final readonly class UpdateUserProfileInformation implements UpdatesUserProfileInformation
@@ -22,6 +23,7 @@ final readonly class UpdateUserProfileInformation implements UpdatesUserProfileI
             $input['email'] = mb_strtolower($input['email']);
         }
 
+        $this->ensureOwnValues($user, $input);
         $changesEmail = ($input['email'] ?? null) !== $user->email;
         $validated = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
@@ -35,5 +37,23 @@ final readonly class UpdateUserProfileInformation implements UpdatesUserProfileI
         }
 
         $user->forceFill(Arr::only($validated, ['name', 'locale']))->save();
+    }
+
+    /**
+     * The directory or the identity provider decides about the name and the address of its people.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function ensureOwnValues(User $user, array $input): void
+    {
+        if ($user->hasLocalPassword()) {
+            return;
+        }
+
+        foreach (['name', 'email'] as $field) {
+            if (($input[$field] ?? null) !== $user->getAttribute($field)) {
+                throw ValidationException::withMessages([$field => __('This is changed where the account comes from.')]);
+            }
+        }
     }
 }

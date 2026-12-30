@@ -6,14 +6,16 @@ namespace App\Modules\Account\Http;
 
 use App\Http\Api\Resources\AccountResource;
 use App\Modules\Account\Actions\InstallFirstWorkspace;
+use App\Modules\Account\Directory\DirectorySettings;
 use App\Modules\Account\Oidc\OidcSettings;
 use App\Modules\Account\Support\MailDelivery;
+use App\Modules\Account\Support\PasswordPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 final readonly class SessionController
 {
-    public function __construct(private InstallFirstWorkspace $installer, private OidcSettings $oidc) {}
+    public function __construct(private InstallFirstWorkspace $installer, private OidcSettings $oidc, private DirectorySettings $directory) {}
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -27,6 +29,11 @@ final readonly class SessionController
             'user' => $user === null ? null : AccountResource::user($user),
             'workspaces' => $user === null ? [] : AccountResource::workspaces($user),
             'oidc' => ['enabled' => $this->oidc->isEnabled(), 'label' => $this->oidc->label],
+            'signIn' => [
+                'password' => PasswordPolicy::isOpenToEverybody(),
+                'directory' => ['enabled' => $this->directory->isEnabled, 'label' => $this->directory->label],
+                'usesUsername' => $this->directory->isEnabled,
+            ],
             'mailEnabled' => MailDelivery::isConfigured(),
             'setupRequired' => $user === null && $this->installer->isRequired(),
         ]);

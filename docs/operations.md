@@ -17,6 +17,29 @@ An owner sees one notice at the top of every page while one of these is true.
 
 The notice needs somebody who looks at it. The next sections cover the time when nobody does.
 
+## A way back in
+
+These commands work without the interface. They help when a wrong value of a directory, of mail or of the sign in locks people out.
+
+```sh
+docker compose exec web php artisan monitor:settings directory
+docker compose exec web php artisan monitor:settings directory --reset
+docker compose exec web php artisan monitor:administrator you@example.com
+docker compose exec web php artisan monitor:administrator you@example.com --local
+```
+
+The first one shows the values in use and where each one comes from, without any secret. The second one drops the saved values of the section, so the ones of `.env` count again. The sections are `general`, `mail`, `directory`, `sso`, `security`, `data` and `alerting`. The third one makes a person an administrator, and `--revoke` takes the right away. One active administrator always remains. The last one also gives an account of the directory or of single sign on a password of this server, and shows a link that sets it. No mail is needed for that.
+
+Administrators sign in with their password even while passwords are turned off for everybody else.
+
+A different `APP_KEY` makes the saved settings unreadable. The server then uses the values of `.env` and notes `Saved settings cannot be decrypted` in the log. Bring the former key back, or reset each named section and enter it again.
+
+## Status and audit log
+
+The page Status under System shows the database, the queue, failed jobs, the scheduler, live pages, mail, the directory and the storage. The answer about the directory is up to one minute old.
+
+The audit log tells who changed settings, workspaces, people and their access. An entry keeps the names as text, so it stays readable after a person is gone. A secret appears only as changed. Entries are deleted after 400 days.
+
 ## Health addresses
 
 `GET /readyz` answers 200 while the database is reachable and 503 otherwise. Use it for the health check of a container or a load balancer. It does not look at the scheduler or the queue, because a restart of the web server repairs neither.
@@ -31,7 +54,7 @@ The notice needs somebody who looks at it. The next sections cover the time when
 | `application:debugMode` | | Debug mode is on in production |
 | `mail:certificate` | | The certificate ends within 21 days or cannot be read. The check appears only when mail uses a certificate |
 
-The answer has status 503 for `fail` and 200 for `pass` and `warn`. Everybody receives the overall status. The checks appear for a caller on the same host and for a request with the token of `MONITOR_HEALTH_TOKEN`.
+The answer has status 503 for `fail` and 200 for `pass` and `warn`. Everybody receives the overall status. The checks appear for a caller on the same host and for a request with the token of the page Alerting under System or of `MONITOR_HEALTH_TOKEN`.
 
 ```sh
 curl -H "Authorization: Bearer $MONITOR_HEALTH_TOKEN" https://monitor.example.com/healthz
@@ -41,7 +64,7 @@ A request that carries a header such as `X-Forwarded-For` counts as foreign even
 
 ## Test of mail
 
-This command sends one message with the mailer of `MAIL_MAILER` and explains a failure in one sentence. `--mailer=smtp` or `--mailer=graph` tests another one.
+This command sends one message with the mailer in use and explains a failure in one sentence. `--mailer=smtp` or `--mailer=graph` tests another one.
 
 ```sh
 docker compose exec web php artisan monitor:mail you@example.com
@@ -64,7 +87,7 @@ When pages stay on asking, look for `The live hub did not take a signal` in the 
 
 ## Outside heartbeat
 
-A stopped monitor cannot report its own end. Set `MONITOR_WATCHDOG_URL` to an address of an outside heartbeat service. The scheduler calls it with a GET every minute, and the service raises the alarm when the calls stop. Allow it two or three missed minutes.
+A stopped monitor cannot report its own end. Enter the address of an outside heartbeat service on the page Alerting under System, or set `MONITOR_WATCHDOG_URL`. The scheduler calls it with a GET every minute, and the service raises the alarm when the calls stop. Allow it two or three missed minutes.
 
 ```sh
 MONITOR_WATCHDOG_URL=https://heartbeat.example.com/ping/your-key
