@@ -17,22 +17,17 @@ It watches the requests, jobs, queues, scheduled tasks and services of many appl
 
 ![A problem shows the message, the stack trace, its history and what it affects](docs/images/problem.png)
 
-## Try it
+## Install it
 
-You need a Linux host with Docker and Compose.
+One command on a Linux host with Podman 5, or Docker with Compose.
 
 ```sh
-git clone https://github.com/Grolicek/app-monitor.git monitor
-cd monitor
-cp packaging/server.env.example .env
-printf 'APP_KEY=base64:%s\nDB_PASSWORD=%s\n' "$(head -c 32 /dev/urandom | base64)" "$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" >> .env
-docker compose build
-docker compose up --detach --wait
+curl -fsSL https://github.com/Grolicek/app-monitor/releases/latest/download/install.sh | bash
 ```
 
-Open `http://localhost:8080` on that host. [The installation guide](docs/install.md) leads to the first alert in about ten minutes and covers TLS, Podman, updates and backups.
+It looks at the host, asks up to three questions with a suggested answer and prints a link. The link opens a guided setup in the browser for the administrator, the address, sign in, email, updates and the first application. Values that can be found out are filled in and wait for your approval.
 
-Releases are published as `ghcr.io/grolicek/app-monitor-server` and `ghcr.io/grolicek/app-monitor-agent`. The guide writes this path as `ghcr.io/OWNER/REPOSITORY`.
+`monitor-setup change` changes an answer later and `monitor-setup status` shows whether everything works. [The installation guide](docs/install.md) covers TLS, an own proxy, backups and running without a terminal.
 
 The project is young and its name is a working title.
 
@@ -62,6 +57,8 @@ The project is young and its name is a working title.
 `node packaging/e2e/run.mjs` builds the images and proves the whole chain with real clocks in about 20 minutes. It needs Podman and Node 24.
 
 `node packaging/e2e/update.mjs` proves that an update loses no record, in about five minutes. It needs a user session of systemd as well. The option `--interruptions` kills the updater in every step, and `--failures` breaks the registry, the disk, the dump, the migration, the new version and the host.
+
+`node packaging/e2e/setup.mjs` installs, changes, breaks, removes and takes over the monitor on throwaway hosts, with Podman and with Compose.
 
 ## Licence
 
