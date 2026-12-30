@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Problems\Detectors;
+
+use App\Models\Environment;
+use Carbon\CarbonInterface;
+use Carbon\CarbonInterval;
+
+/**
+ * Collects labelled values in the language and the timezone of the workspace. A missing value is left out.
+ */
+final class Facts
+{
+    /** @var list<array{label: string, value: string}> */
+    private array $facts = [];
+
+    private function __construct(private readonly string $timezone, private readonly string $locale) {}
+
+    public static function of(Environment $environment): self
+    {
+        $workspace = $environment->project->workspace;
+
+        return new self($workspace->timezone, $workspace->locale);
+    }
+
+    /**
+     * @param  array<string, string|int>  $replace
+     */
+    public function text(string $name, string|int|float|null $value, array $replace = []): self
+    {
+        if ($value !== null && $value !== '') {
+            $this->facts[] = ['label' => __("problems.fact.{$name}", $replace, $this->locale), 'value' => (string) $value];
+        }
+
+        return $this;
+    }
+
+    public function time(string $name, ?CarbonInterface $moment): self
+    {
+        $format = __('problems.time_format', [], $this->locale);
+
+        return $this->text($name, $moment?->toImmutable()->setTimezone($this->timezone)->locale($this->locale)->isoFormat($format));
+    }
+
+    public function duration(string $name, int|float $seconds): self
+    {
+        $interval = CarbonInterval::milliseconds((int) round($seconds * 1000))->cascade()->locale($this->locale);
+        $isShort = $seconds < 10;
+
+        return $this->text($name, $isShort
+            ? $this->number($seconds).' s'
+            : $interval->forHumans(['parts' => 2, 'minimumUnit' => 'second']));
+    }
+
+    public function percent(string $name, float $percent): self
+    {
+        return $this->text($name, $this->number($percent).($this->locale === 'sk' ? ' %' : '%'));
+    }
+
+    /**
+     * @return list<array{label: string, value: string}>
+     */
+    public function all(): array
+    {
+        return $this->facts;
+    }
+
+    private function number(int|float $number): string
+    {
+        $text = rtrim(rtrim(number_format($number, 1, '.', ''), '0'), '.');
+
+        return $this->locale === 'sk' ? str_replace('.', ',', $text) : $text;
+    }
+}
