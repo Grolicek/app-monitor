@@ -11,11 +11,15 @@ use App\Modules\Ingest\Reading\Redactor;
 
 final readonly class RequestRecord implements RecordReader
 {
+    private const int MAXIMUM_METHODS = 10;
+
+    private const int MAXIMUM_METHOD_LENGTH = 20;
+
     public function __construct(private RecordFactory $factory, private Redactor $redactor) {}
 
     public function read(Fields $record): ?IncomingEvent
     {
-        $methods = array_values(array_filter($record->list('route_methods'), is_string(...)));
+        $methods = $this->methods($record);
         $domain = $record->text('route_domain') ?? '';
         $path = $record->text('route_path', 500) ?? '';
         $url = $record->text('url', 2000);
@@ -47,5 +51,19 @@ final readonly class RequestRecord implements RecordReader
         $shown = array_values(array_diff($methods, ['HEAD']));
 
         return count($shown) > 4 ? 'ANY' : implode('|', $shown);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function methods(Fields $record): array
+    {
+        $names = new Fields($record->list('route_methods'));
+        $methods = array_map(
+            static fn (int $index): ?string => $names->text((string) $index, self::MAXIMUM_METHOD_LENGTH),
+            range(0, self::MAXIMUM_METHODS - 1),
+        );
+
+        return array_values(array_filter($methods, is_string(...)));
     }
 }

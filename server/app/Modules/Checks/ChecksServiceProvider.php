@@ -32,7 +32,7 @@ final class ChecksServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/routes.php');
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(RunDueChecksCommand::class)->everyMinute()->withoutOverlapping()->onOneServer();
+            $schedule->command(RunDueChecksCommand::class)->everyMinute()->withoutOverlapping(2)->onOneServer();
         });
     }
 }

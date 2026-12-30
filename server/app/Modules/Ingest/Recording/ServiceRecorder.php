@@ -15,6 +15,8 @@ use Illuminate\Validation\ValidationException;
 
 final class ServiceRecorder
 {
+    private const int MAXIMUM_SLUG_LENGTH = 255;
+
     public function record(Environment $environment, ServiceReport $report): Service
     {
         return DB::transaction(function () use ($environment, $report): Service {
@@ -72,7 +74,7 @@ final class ServiceRecorder
     private function findOrCreate(Environment $environment, string $name): Service
     {
         $slug = Str::slug($name);
-        $slug = $slug === '' ? GroupHash::of($name) : $slug;
+        $slug = $slug === '' || strlen($slug) > self::MAXIMUM_SLUG_LENGTH ? GroupHash::of($name) : $slug;
         $service = $this->locked($environment, $slug);
 
         if ($service !== null) {

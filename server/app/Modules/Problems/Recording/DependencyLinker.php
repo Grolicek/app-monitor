@@ -11,14 +11,14 @@ use App\Models\Problem;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Hides problems beneath the outage of a service they depend on, and further outage reports of one service beneath the
- * first one. A problem never hides beneath a less severe one.
+ * Hides problems beneath their known cause, beneath the outage of a service they depend on, and further outage reports
+ * of one service beneath the first one. Without a known cause a problem never hides beneath a less severe one.
  */
 final class DependencyLinker
 {
     public function link(Problem $problem): void
     {
-        $problem->parent_id = $this->findParent($problem)?->id;
+        $problem->parent_id = ($this->findCause($problem) ?? $this->findParent($problem))?->id;
         $problem->save();
 
         if ($problem->parent_id === null) {
@@ -38,6 +38,22 @@ final class DependencyLinker
             $child->notify_after = now()->addMinutes((int) config('monitor.problems.dependency_hold_minutes'));
             $this->link($child);
         }
+    }
+
+    private function findCause(Problem $problem): ?Problem
+    {
+        if ($problem->explained_by === null) {
+            return null;
+        }
+
+        $cause = Problem::query()
+            ->with('parent')
+            ->where('environment_id', $problem->environment_id)
+            ->where('fingerprint', $problem->explained_by)
+            ->whereNot('state', ProblemState::Resolved)
+            ->first();
+
+        return $cause === null ? null : $cause->parent ?? $cause;
     }
 
     private function findParent(Problem $problem): ?Problem

@@ -15,7 +15,7 @@ use App\Modules\Problems\Evaluation\EventGroup;
 
 final readonly class ExceptionDetector implements Detector
 {
-    public function __construct(private EventCursor $cursor, private RecentMetrics $metrics) {}
+    public function __construct(private EventCursor $cursor, private RecentMetrics $metrics, private CauseFinder $causes) {}
 
     public static function key(): string
     {
@@ -29,28 +29,40 @@ final readonly class ExceptionDetector implements Detector
         $hashes = array_map(fn (EventGroup $group): string => $group->hash, $groups);
         $recent = $this->metrics->sums($environment, EventType::Exception, 'count', $hashes, $minutes);
 
-        foreach ($groups as $group) {
-            $count = $recent[$group->hash] ?? 0;
-            $isCritical = $count >= $environment->limit('exception_critical_count');
-            $event = $group->latest;
+        $causes = $this->causes->behindExceptions($environment, $hashes);
 
-            yield new ProblemReport(
-                kind: ProblemKind::Exception,
-                fingerprint: self::key().':'.$group->hash,
-                title: $event->name,
-                severity: $isCritical ? Severity::Critical : Severity::Warning,
-                occurredAt: $event->occurred_at,
-                release: $event->release,
-                occurrences: $group->count,
-                context: [
-                    ...ExceptionContext::of($event->payload),
-                    'facts' => Facts::of($environment)
-                        ->text('happened_in', $event->payload['originName'] ?? null)
-                        ->text('host', $event->host)
-                        ->text('recent_count', $count > 0 ? $count : null, ['minutes' => $minutes])
-                        ->all(),
-                ],
-            );
-        }
+        yield from EachGroup::report($groups, fn (EventGroup $group): ProblemReport => $this->describe(
+            $environment,
+            $group,
+            $recent[$group->hash] ?? 0,
+            $minutes,
+            $causes[$group->hash] ?? new Explanation,
+        ));
+    }
+
+    private function describe(Environment $environment, EventGroup $group, int $count, int $minutes, Explanation $cause): ProblemReport
+    {
+        $isCritical = $count >= $environment->limit('exception_critical_count');
+        $event = $group->latest;
+
+        return new ProblemReport(
+            kind: ProblemKind::Exception,
+            fingerprint: self::key().':'.$group->hash,
+            title: $event->name,
+            severity: $isCritical ? Severity::Critical : Severity::Warning,
+            occurredAt: $event->occurred_at,
+            release: $event->release,
+            occurrences: $group->count,
+            context: [
+                ...ExceptionContext::of($event->payload),
+                'facts' => Facts::of($environment)
+                    ->text('happened_in', $event->payload['originName'] ?? null)
+                    ->text('host', $event->host)
+                    ->text('recent_count', $count > 0 ? $count : null, ['minutes' => $minutes])
+                    ->all(),
+            ],
+            explainedBy: $cause->fingerprint,
+            awaitsExplanation: $cause->isAwaited,
+        );
     }
 }

@@ -10,13 +10,14 @@ use App\Modules\Ingest\Http\Middleware\AuthenticateMachine;
 use App\Modules\Ingest\Http\Middleware\DecodeBody;
 use App\Modules\Ingest\Recording\EventRecorder;
 use App\Modules\Ingest\Sources\JsonEventSource;
+use App\Modules\Ingest\Storage\IntakeTransaction;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 final readonly class EventController
 {
-    public function __construct(private ModuleRegistry $modules, private EventRecorder $events) {}
+    public function __construct(private ModuleRegistry $modules, private EventRecorder $events, private IntakeTransaction $transaction) {}
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -28,7 +29,9 @@ final readonly class EventController
         }
 
         $source = $this->modules->get(Source::class, JsonEventSource::key());
-        $accepted = $this->events->record($environment, $source->read($environment, $delivery));
+        $accepted = $this->transaction->run(
+            fn (): int => $this->events->record($environment, $source->read($environment, $delivery)),
+        );
 
         return new JsonResponse(['accepted' => $accepted], 202);
     }

@@ -11,7 +11,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * @property int $environment_id
  * @property int $exception_event_id
+ * @property string|null $exception_snapshot
  * @property int $failed_job_event_id
+ * @property string|null $failed_job_snapshot
  * @property CarbonImmutable|null $evaluated_at
  * @property CarbonImmutable|null $resumed_at
  */

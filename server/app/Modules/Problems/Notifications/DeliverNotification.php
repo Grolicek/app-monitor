@@ -65,7 +65,9 @@ final class DeliverNotification implements ShouldQueue
             return;
         }
 
-        $delivery->update(['status' => DeliveryStatus::Sending]);
+        if (! $this->claim($delivery)) {
+            return;
+        }
 
         $error = $this->withLocale(
             $delivery->channel->workspace->locale,
@@ -82,6 +84,23 @@ final class DeliverNotification implements ShouldQueue
         $delivery->update(['status' => DeliveryStatus::Delivered, 'delivered_at' => now(), 'error' => null]);
         $delivery->channel->update(['last_delivered_at' => now(), 'last_error' => null]);
         $this->note($delivery, $transitions, ProblemActivityType::Notified);
+    }
+
+    /**
+     * Only one job sends a delivery. A claim that outlived its job belongs to a killed worker.
+     */
+    private function claim(NotificationDelivery $delivery): bool
+    {
+        $claimed = NotificationDelivery::query()
+            ->whereKey($delivery->id)
+            ->where(fn (Builder $free) => $free
+                ->where('status', DeliveryStatus::Pending)
+                ->orWhere(fn (Builder $abandoned) => $abandoned
+                    ->where('status', DeliveryStatus::Sending)
+                    ->where('updated_at', '<=', now()->subSeconds($this->timeout))))
+            ->update(['status' => DeliveryStatus::Sending]);
+
+        return $claimed === 1;
     }
 
     /**

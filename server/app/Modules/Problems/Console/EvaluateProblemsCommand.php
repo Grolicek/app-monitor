@@ -6,6 +6,7 @@ namespace App\Modules\Problems\Console;
 
 use App\Models\Environment;
 use App\Modules\Problems\Evaluation\EnvironmentEvaluator;
+use App\Modules\Problems\Notifications\DeliveryPlanner;
 use App\Modules\Problems\Notifications\DigestPlanner;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\Factory;
@@ -31,7 +32,7 @@ final class EvaluateProblemsCommand extends Command
 
     protected $description = 'Look for problems in every environment and send what is due';
 
-    public function handle(Factory $cache, EnvironmentEvaluator $evaluator, DigestPlanner $digests): int
+    public function handle(Factory $cache, EnvironmentEvaluator $evaluator, DigestPlanner $digests, DeliveryPlanner $deliveries): int
     {
         $store = $cache->store()->getStore();
 
@@ -50,6 +51,7 @@ final class EvaluateProblemsCommand extends Command
         try {
             $this->evaluateAll($evaluator);
             rescue(fn () => $digests->plan());
+            rescue(fn () => $deliveries->requeueLost());
         } finally {
             $lock->release();
         }

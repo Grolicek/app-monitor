@@ -33,11 +33,11 @@ beforeEach(function (): void {
     $this->store = app(EventStore::class);
 });
 
-it('writes a batch with one statement', function (): void {
+it('writes a batch with one statement for its events and one for its buckets', function (): void {
     DB::enableQueryLog();
     $this->store->append($this->environment, array_fill(0, 500, incoming()));
 
-    expect(DB::getQueryLog())->toHaveCount(1)
+    expect(DB::getQueryLog())->toHaveCount(2)
         ->and(Event::query()->count())->toBe(500)
         ->and(Event::query()->first()->occurred_at->format('Y-m-d H:i:s.u'))->toBe('2026-01-02 10:30:15.123456');
 });

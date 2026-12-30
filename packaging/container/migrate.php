@@ -18,14 +18,21 @@ $console = $application->make(Kernel::class);
 $console->bootstrap();
 
 $hasLock = false;
+$failures = 0;
 $reason = '';
 
-for ($attempt = 1; $attempt <= CONNECTION_ATTEMPTS && ! $hasLock; $attempt++) {
+// waiting blocks index builds
+while (! $hasLock && $failures < CONNECTION_ATTEMPTS) {
     try {
-        DB::select('select pg_advisory_lock(?)', [MIGRATION_LOCK]);
-        $hasLock = true;
+        $hasLock = (bool) DB::scalar('select pg_try_advisory_lock(?)', [MIGRATION_LOCK]);
+        $failures = 0;
+
+        if (! $hasLock) {
+            sleep(1);
+        }
     } catch (QueryException $exception) {
         $reason = $exception->getPrevious()?->getMessage() ?? 'unknown reason';
+        $failures++;
         DB::purge();
         sleep(1);
     }

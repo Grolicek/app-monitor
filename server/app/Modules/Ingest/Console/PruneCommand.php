@@ -7,6 +7,7 @@ namespace App\Modules\Ingest\Console;
 use App\Core\Contracts\EventStore;
 use App\Modules\Ingest\Removal\DeleteRemovedData;
 use App\Modules\Ingest\Storage\BatchedDelete;
+use App\Modules\Ingest\Storage\Receipts;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 
@@ -16,7 +17,7 @@ final class PruneCommand extends Command
 
     protected $description = 'Delete events, metrics and queue samples that are past their retention';
 
-    public function handle(EventStore $store): int
+    public function handle(EventStore $store, Receipts $receipts): int
     {
         DeleteRemovedData::dispatch();
 
@@ -30,6 +31,7 @@ final class PruneCommand extends Command
             'events' => $store->prune($now->subDays((int) config('monitor.retention.event_days'))),
             'minute metrics' => BatchedDelete::from('metric_buckets', $bucketCondition, ['minute', $minuteLimit->toIso8601String()]),
             'hour metrics' => BatchedDelete::from('metric_buckets', $bucketCondition, ['hour', $hourLimit->toIso8601String()]),
+            'receipts' => $receipts->prune(),
             'queue samples' => BatchedDelete::from('queue_samples', 'measured_at < ?', [$sampleLimit->toIso8601String()]),
         ];
 

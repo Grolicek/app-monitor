@@ -54,6 +54,10 @@ final readonly class Attributes
             return $depth < self::MAXIMUM_DEPTH ? $this->clean($value, $depth + 1) : null;
         }
 
+        if (is_float($value) && ! is_finite($value)) {
+            return null;
+        }
+
         return is_string($value) ? $this->redactor->text(str_replace("\0", '', $value), 1000) : $value;
     }
 }

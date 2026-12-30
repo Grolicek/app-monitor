@@ -66,8 +66,12 @@ final readonly class ReleaseRecorder
         $known = $environment->releases()->whereIn('version', array_map(strval(...), array_keys($versions)))->pluck('version')->all();
 
         foreach ($versions as $version => $firstSeenAt) {
-            if (in_array((string) $version, $known, true) || $this->isFlooded($environment)) {
+            if (in_array((string) $version, $known, true)) {
                 continue;
+            }
+
+            if ($this->isFlooded($environment)) {
+                return;
             }
 
             $this->announce($environment, new Deployment((string) $version, $firstSeenAt));

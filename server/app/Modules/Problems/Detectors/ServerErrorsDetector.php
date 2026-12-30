@@ -18,7 +18,7 @@ final readonly class ServerErrorsDetector implements Detector
 
     private const int NAMED_ROUTES = 3;
 
-    public function __construct(private RecentMetrics $metrics) {}
+    public function __construct(private RecentMetrics $metrics, private CauseFinder $causes) {}
 
     public static function key(): string
     {
@@ -36,6 +36,7 @@ final readonly class ServerErrorsDetector implements Detector
             return;
         }
 
+        $cause = $this->causes->behindServerErrors($environment, self::WINDOW_MINUTES);
         $facts = Facts::of($environment)
             ->text('server_errors', $failures)
             ->text('requests', $requests)
@@ -54,6 +55,8 @@ final readonly class ServerErrorsDetector implements Detector
             release: $environment->current_release,
             occurrences: 0,
             context: ['facts' => $facts->all()],
+            explainedBy: $cause->fingerprint,
+            awaitsExplanation: $cause->isAwaited,
         );
     }
 

@@ -6,27 +6,34 @@ namespace App\Modules\Problems\Evaluation;
 
 use App\Core\Contracts\Detector;
 use App\Core\Contracts\ProblemRecorder;
+use App\Core\Data\ProblemReport;
 use App\Core\Enums\ProblemKind;
 use App\Core\Enums\ProblemState;
 use App\Core\ModuleRegistry;
 use App\Models\Environment;
 use App\Models\Problem;
 use App\Modules\Problems\Notifications\NotificationPlanner;
+use App\Modules\Problems\Recording\CauseLinker;
 use App\Modules\Problems\Recording\ProblemTransitions;
 use Closure;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
+use Throwable;
 
 final readonly class EnvironmentEvaluator
 {
     private const int INTERRUPTED_AFTER_MINUTES = 5;
+
+    private const int DEADLOCK_ATTEMPTS = 3;
 
     public function __construct(
         private Application $app,
         private ModuleRegistry $modules,
         private ProblemRecorder $recorder,
         private ProblemTransitions $transitions,
+        private CauseLinker $causes,
         private NotificationPlanner $notifications,
     ) {}
 
@@ -42,6 +49,7 @@ final readonly class EnvironmentEvaluator
                 rescue(fn () => $this->runDetector($environment, $key, $this->app->make($class)));
             }
 
+            rescue(fn () => $this->causes->explainRecentExceptions($environment));
             rescue(fn () => $this->endMutes($environment));
             rescue(fn () => $this->resolveForgotten($environment));
             rescue(fn () => $this->notifications->plan($environment));
@@ -74,12 +82,26 @@ final readonly class EnvironmentEvaluator
                     throw new LogicException("A fingerprint of the detector {$key} must start with its key.");
                 }
 
-                $this->recorder->record($environment, $report);
                 $present[$report->fingerprint] = true;
+                $this->record($environment, $report);
             }
 
             $this->clearAbsent($environment, $key, $detector, $present);
-        });
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
+     * A report that cannot be stored costs only itself. After a deadlock the whole detector runs again.
+     */
+    private function record(Environment $environment, ProblemReport $report): void
+    {
+        try {
+            $this->recorder->record($environment, $report);
+        } catch (DeadlockException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**
@@ -136,7 +158,7 @@ final readonly class EnvironmentEvaluator
                 $isForgotten = $problem->state !== ProblemState::Resolved && $problem->last_seen_at->lessThanOrEqualTo($threshold);
 
                 if ($isForgotten) {
-                    $this->transitions->resolve($problem, cause: 'not_seen');
+                    $this->transitions->resolve($problem, because: 'not_seen');
                 }
             });
         }

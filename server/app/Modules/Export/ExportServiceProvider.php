@@ -21,7 +21,7 @@ final class ExportServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/routes.php');
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(SummarizeExportsCommand::class)->everyThirtySeconds()->withoutOverlapping(5)->onOneServer();
+            $schedule->command(SummarizeExportsCommand::class)->everyThirtySeconds()->withoutOverlapping(2)->onOneServer();
         });
     }
 }

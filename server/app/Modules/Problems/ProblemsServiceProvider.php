@@ -33,6 +33,9 @@ use Illuminate\Support\ServiceProvider;
 
 final class ProblemsServiceProvider extends ServiceProvider
 {
+    /**
+     * A cause comes before what it explains, so failed jobs stand before exceptions and exceptions before server errors.
+     */
     private const array DETECTORS = [
         SilenceDetector::class,
         HealthDetector::class,
@@ -40,8 +43,8 @@ final class ProblemsServiceProvider extends ServiceProvider
         CertificateDetector::class,
         StuckQueueDetector::class,
         ScheduledTaskDetector::class,
-        ExceptionDetector::class,
         FailedJobDetector::class,
+        ExceptionDetector::class,
         ServerErrorsDetector::class,
         SlowRouteDetector::class,
     ];

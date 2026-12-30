@@ -14,6 +14,8 @@ final readonly class Fields
 {
     private const string ISO_MOMENT = '/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?$/';
 
+    private const int SMALLEST_EPOCH = 946_684_800;
+
     private const int LARGEST_EPOCH = 4_102_444_800;
 
     /**
@@ -103,7 +105,7 @@ final readonly class Fields
         $value = $this->values[$key] ?? null;
 
         if (is_int($value) || is_float($value)) {
-            return $value > 0 && $value < self::LARGEST_EPOCH ? CarbonImmutable::createFromTimestampUTC($value) : null;
+            return self::isPlausible($value) ? CarbonImmutable::createFromTimestampUTC($value) : null;
         }
 
         if (! is_string($value) || preg_match(self::ISO_MOMENT, $value) !== 1) {
@@ -111,10 +113,12 @@ final readonly class Fields
         }
 
         try {
-            return CarbonImmutable::parse($value, 'UTC')->utc();
+            $moment = CarbonImmutable::parse($value, 'UTC')->utc();
         } catch (Throwable) {
             return null;
         }
+
+        return self::isPlausible($moment->getTimestamp()) ? $moment : null;
     }
 
     /**
@@ -125,5 +129,13 @@ final readonly class Fields
         $moment = $this->moment($key);
 
         return $moment?->isFuture() ? CarbonImmutable::now('UTC') : $moment;
+    }
+
+    /**
+     * The database refuses years that a client can write, such as the year zero.
+     */
+    private static function isPlausible(int|float $epoch): bool
+    {
+        return $epoch >= self::SMALLEST_EPOCH && $epoch < self::LARGEST_EPOCH;
     }
 }

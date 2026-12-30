@@ -22,6 +22,10 @@ final class TaskRunRecorder
 
     private const int CLOCK_TOLERANCE_SECONDS = 2;
 
+    private const int TASKS_PER_STATEMENT = 500;
+
+    private const int STATUS_LENGTH = 20;
+
     public static function isStart(IncomingEvent $event): bool
     {
         return $event->type === EventType::ScheduledTask && $event->status === self::STARTED;
@@ -43,9 +47,19 @@ final class TaskRunRecorder
             $runsByTask[GroupHash::of($run->groupKey)][] = $run;
         }
 
-        $tasks = $this->tasks($environment, $runsByTask);
+        ksort($runsByTask, SORT_STRING);
 
-        foreach ($tasks as $task) {
+        foreach (array_chunk($runsByTask, self::TASKS_PER_STATEMENT, true) as $portion) {
+            $this->recordPortion($environment, $portion);
+        }
+    }
+
+    /**
+     * @param  array<array-key, list<IncomingEvent>>  $runsByTask
+     */
+    private function recordPortion(Environment $environment, array $runsByTask): void
+    {
+        foreach ($this->tasks($environment, $runsByTask) as $task) {
             foreach ($runsByTask[$task->group_hash] as $run) {
                 $this->apply($task, $run);
             }
@@ -130,7 +144,7 @@ final class TaskRunRecorder
         }
 
         $task->last_run_at = $occurredAt;
-        $task->last_status = $run->status;
+        $task->last_status = $this->shortStatus($run);
         $task->last_duration_us = $run->durationMicroseconds;
         $task->consecutive_failures = $run->status === 'failed' ? $task->consecutive_failures + 1 : 0;
         $this->endRun($task, $occurredAt);
@@ -170,7 +184,7 @@ final class TaskRunRecorder
             return;
         }
 
-        $task->last_status = $run->status;
+        $task->last_status = $this->shortStatus($run);
         $this->moveDueDate($task, $run);
     }
 
@@ -186,5 +200,10 @@ final class TaskRunRecorder
     private function identity(IncomingEvent $run): ?TaskIdentity
     {
         return TaskIdentity::from(new Fields([...$run->payload, 'name' => $run->name]), 'repeatSeconds');
+    }
+
+    private function shortStatus(IncomingEvent $run): ?string
+    {
+        return $run->status === null ? null : Fields::shorten($run->status, self::STATUS_LENGTH);
     }
 }

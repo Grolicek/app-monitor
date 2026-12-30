@@ -11,6 +11,7 @@ use App\Models\Channel;
 use App\Models\NotificationDelivery;
 use App\Models\Problem;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,6 +19,14 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class DeliveryPlanner
 {
+    private const int LOST_AFTER_MINUTES = 2;
+
+    private const int KILLED_AFTER_MINUTES = 5;
+
+    private const int RETRY_LOST_AFTER_MINUTES = 120;
+
+    private const int REQUEUED_AT_ONCE = 500;
+
     public function __construct(private Dispatcher $queue) {}
 
     public function forProblem(Channel $channel, Problem $problem, NotificationReason $reason, string $suffix = ''): bool
@@ -54,6 +63,43 @@ final readonly class DeliveryPlanner
             'dedupe_key' => "{$key}:{$channel->id}",
             'status' => DeliveryStatus::Skipped->value,
         ]);
+    }
+
+    /**
+     * Queue the deliveries whose job was lost. A delivery that its queue only reaches late is claimed by one of the jobs,
+     * and the pause between two attempts doubles, so a stopped worker does not find a pile of jobs.
+     */
+    public function requeueLost(): void
+    {
+        $lost = NotificationDelivery::query()
+            ->where('created_at', '>', now()->subDay())
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $never) => $never
+                    ->where('status', DeliveryStatus::Pending)
+                    ->whereNull('error')
+                    ->where('updated_at', '<=', now()->subMinutes(self::LOST_AFTER_MINUTES)))
+                ->orWhere(fn (Builder $retried) => $retried
+                    ->where('status', DeliveryStatus::Pending)
+                    ->where('updated_at', '<=', now()->subMinutes(self::RETRY_LOST_AFTER_MINUTES)))
+                ->orWhere(fn (Builder $killed) => $killed
+                    ->where('status', DeliveryStatus::Sending)
+                    ->where('updated_at', '<=', now()->subMinutes(self::KILLED_AFTER_MINUTES))))
+            ->whereRaw('cast(? as timestamptz) - updated_at >= updated_at - created_at', [now()->toIso8601String()])
+            ->orderBy('id')
+            ->limit(self::REQUEUED_AT_ONCE)
+            ->get(['id', 'dedupe_key', 'status', 'updated_at']);
+
+        foreach ($lost as $delivery) {
+            $isStillLost = NotificationDelivery::query()
+                ->whereKey($delivery->id)
+                ->where('status', $delivery->status)
+                ->where('updated_at', $delivery->updated_at)
+                ->update(['status' => DeliveryStatus::Pending]) === 1;
+
+            if ($isStillLost) {
+                rescue(fn () => $this->queue->dispatch(new DeliverNotification($delivery->dedupe_key)));
+            }
+        }
     }
 
     /**

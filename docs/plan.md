@@ -41,7 +41,7 @@ The core knows these eight interfaces. Every integration is a class behind one o
 |---|---|
 | Laravel request | under 1 ms added, and no wait on the network |
 | Agent | under 15 MB of memory for a busy host |
-| Intake | one bulk insert per batch |
+| Intake | one bulk insert per 500 events |
 | Charts and lists | read prepared buckets, never raw events |
 
 ## Laravel extension
@@ -85,6 +85,7 @@ Every limit can be changed per project and environment.
 
 - A critical problem in production is sent at once. Without an acknowledgement in 30 minutes it goes to a second person.
 - Warnings collect into one summary each working morning. Problems outside production never leave the summary.
+- One cause sends one message. The exception behind a failed job appears beneath the job, and server errors that known exceptions explain appear beneath the exception. Server errors without a known exception alert on their own.
 - A problem notifies when it starts, gets worse and ends, with one reminder a day while it stays open.
 - A deploy opens a quiet period of five minutes for availability alerts. Planned maintenance silences a service for a set time.
 - A new project starts in observe mode, which shows what would be sent and sends nothing.

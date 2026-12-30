@@ -94,7 +94,11 @@ final readonly class RecordFactory
         $preview = $record->text('execution_preview', 500);
 
         if ($preview !== null) {
-            $preview = $source === 'command' ? explode(' ', $preview, 2)[0] : $this->redactor->url($preview);
+            $preview = match ($source) {
+                'command' => explode(' ', $preview, 2)[0],
+                'job' => $preview,
+                default => $this->redactor->url($preview),
+            };
         }
 
         return ['origin' => $source, 'originName' => $preview];

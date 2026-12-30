@@ -17,6 +17,8 @@ final class MetricBatch
 
     private const int MAXIMUM_GROUPS = 2000;
 
+    private const int MAXIMUM_BUCKETS = 5000;
+
     /** @var array<string, array{resolution: string, type: string, group_hash: string, name: string, starts_at: int, count: int, failures: int, duration_sum_us: int, histogram: array<int, int>}> */
     private array $buckets = [];
 
@@ -47,12 +49,18 @@ final class MetricBatch
         }
     }
 
+    public function isFull(): bool
+    {
+        return count($this->buckets) >= self::MAXIMUM_BUCKETS;
+    }
+
     /**
-     * Rows in one fixed order, so two batches that touch the same buckets lock them in the same order.
+     * Hand over the buckets and start again. Rows have one fixed order, so two batches that touch the same
+     * buckets lock them in the same order.
      *
      * @return list<array<string, mixed>>
      */
-    public function rows(): array
+    public function takeRows(): array
     {
         ksort($this->buckets, SORT_STRING);
         $rows = [];
@@ -60,6 +68,8 @@ final class MetricBatch
         foreach ($this->buckets as $bucket) {
             $rows[] = [...$bucket, 'histogram' => (object) $bucket['histogram']];
         }
+
+        $this->buckets = [];
 
         return $rows;
     }

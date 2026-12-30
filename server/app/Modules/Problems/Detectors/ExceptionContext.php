@@ -13,11 +13,16 @@ final class ExceptionContext
     public static function of(array $payload): array
     {
         return array_filter([
-            'message' => $payload['message'] ?? null,
-            'exceptionClass' => $payload['exceptionClass'] ?? $payload['class'] ?? null,
-            'file' => $payload['file'] ?? null,
-            'line' => $payload['line'] ?? null,
-            'trace' => $payload['trace'] ?? null,
-        ], fn (mixed $value): bool => $value !== null && $value !== '');
+            'message' => self::text($payload['message'] ?? null),
+            'exceptionClass' => self::text($payload['exceptionClass'] ?? null) ?? self::text($payload['class'] ?? null),
+            'file' => self::text($payload['file'] ?? null),
+            'line' => is_numeric($payload['line'] ?? null) ? (int) $payload['line'] : null,
+            'trace' => is_array($payload['trace'] ?? null) ? $payload['trace'] : null,
+        ], fn (mixed $value): bool => $value !== null);
+    }
+
+    private static function text(mixed $value): ?string
+    {
+        return is_scalar($value) && $value !== '' ? (string) $value : null;
     }
 }

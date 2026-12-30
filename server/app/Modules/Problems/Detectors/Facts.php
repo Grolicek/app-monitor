@@ -9,7 +9,8 @@ use Carbon\CarbonInterface;
 use Carbon\CarbonInterval;
 
 /**
- * Collects labelled values in the language and the timezone of the workspace. A missing value is left out.
+ * Collects labelled values in the language and the timezone of the workspace. Applications send some of them freely, so
+ * a value that is missing or no plain text is left out.
  */
 final class Facts
 {
@@ -28,10 +29,12 @@ final class Facts
     /**
      * @param  array<string, string|int>  $replace
      */
-    public function text(string $name, string|int|float|null $value, array $replace = []): self
+    public function text(string $name, mixed $value, array $replace = []): self
     {
-        if ($value !== null && $value !== '') {
-            $this->facts[] = ['label' => __("problems.fact.{$name}", $replace, $this->locale), 'value' => (string) $value];
+        $text = is_bool($value) ? var_export($value, true) : self::scalarText($value);
+
+        if ($text !== '') {
+            $this->facts[] = ['label' => __("problems.fact.{$name}", $replace, $this->locale), 'value' => $text];
         }
 
         return $this;
@@ -65,6 +68,11 @@ final class Facts
     public function all(): array
     {
         return $this->facts;
+    }
+
+    private static function scalarText(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 
     private function number(int|float $number): string

@@ -37,31 +37,41 @@ final readonly class FailedJobDetector implements Detector
         $recent = $this->metrics->sums($environment, EventType::JobAttempt, 'failures', $hashes, self::WINDOW_MINUTES);
         $exceptions = $this->exceptionsByTrace($environment, $groups);
 
-        foreach ($groups as $group) {
-            $count = $recent[$group->hash] ?? 0;
-            $isCritical = $count >= $environment->limit('job_failures_critical_per_hour');
-            $event = $group->latest;
+        yield from EachGroup::report($groups, fn (EventGroup $group): ProblemReport => $this->describe(
+            $environment,
+            $group,
+            $recent[$group->hash] ?? 0,
+            $exceptions,
+        ));
+    }
 
-            yield new ProblemReport(
-                kind: ProblemKind::FailedJob,
-                fingerprint: self::key().':'.$group->hash,
-                title: __('problems.title.failed_job', ['job' => $event->name]),
-                severity: $isCritical ? Severity::Critical : Severity::Warning,
-                occurredAt: $event->occurred_at,
-                release: $event->release,
-                occurrences: $group->count,
-                context: [
-                    ...ExceptionContext::of($event->payload),
-                    ...ExceptionContext::of($this->causeOf($event, $exceptions)->payload ?? []),
-                    'facts' => Facts::of($environment)
-                        ->text('queue', $event->payload['queue'] ?? null)
-                        ->text('attempt', $event->payload['attempt'] ?? null)
-                        ->text('host', $event->host)
-                        ->text('recent_count', $count > 0 ? $count : null, ['minutes' => self::WINDOW_MINUTES])
-                        ->all(),
-                ],
-            );
-        }
+    /**
+     * @param  Collection<string, Collection<int, Event>>  $exceptions
+     */
+    private function describe(Environment $environment, EventGroup $group, int $count, Collection $exceptions): ProblemReport
+    {
+        $isCritical = $count >= $environment->limit('job_failures_critical_per_hour');
+        $event = $group->latest;
+
+        return new ProblemReport(
+            kind: ProblemKind::FailedJob,
+            fingerprint: self::key().':'.$group->hash,
+            title: __('problems.title.failed_job', ['job' => $event->name]),
+            severity: $isCritical ? Severity::Critical : Severity::Warning,
+            occurredAt: $event->occurred_at,
+            release: $event->release,
+            occurrences: $group->count,
+            context: [
+                ...ExceptionContext::of($event->payload),
+                ...ExceptionContext::of($this->causeOf($event, $exceptions)->payload ?? []),
+                'facts' => Facts::of($environment)
+                    ->text('queue', $event->payload['queue'] ?? null)
+                    ->text('attempt', $event->payload['attempt'] ?? null)
+                    ->text('host', $event->host)
+                    ->text('recent_count', $count > 0 ? $count : null, ['minutes' => self::WINDOW_MINUTES])
+                    ->all(),
+            ],
+        );
     }
 
     /**

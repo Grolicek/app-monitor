@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Problems\Recording;
 
 use App\Core\Enums\ProblemActivityType;
+use App\Core\Enums\ProblemKind;
 use App\Core\Enums\ProblemState;
+use App\Core\Enums\Severity;
 use App\Core\Events\ProblemReopened;
 use App\Core\Events\ProblemResolved;
+use App\Core\Events\ProblemWorsened;
 use App\Models\Problem;
 use App\Models\User;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -47,7 +50,29 @@ final readonly class ProblemTransitions
         $this->fireAfterCommit(new ProblemReopened($problem));
     }
 
-    public function resolve(Problem $problem, ?User $user = null, string $cause = 'cleared'): void
+    public function worsen(Problem $problem, Severity $severity): void
+    {
+        $previous = $problem->severity;
+        $problem->severity = $severity;
+        $problem->acknowledged_at = null;
+
+        if ($problem->state === ProblemState::Acknowledged) {
+            $problem->state = ProblemState::Open;
+        }
+
+        $problem->save();
+        $this->dependencies->link($problem);
+        $this->note($problem, ProblemActivityType::Worsened, null, [
+            'from' => $previous->value,
+            'to' => $severity->value,
+        ]);
+        $this->fireAfterCommit(new ProblemWorsened($problem));
+    }
+
+    /**
+     * The exceptions behind a failed job are the same trouble, so they end together with it.
+     */
+    public function resolve(Problem $problem, ?User $user = null, string $because = 'cleared'): void
     {
         $wasMuted = $problem->state === ProblemState::Muted;
         $isMuteKept = $wasMuted && $user === null;
@@ -60,7 +85,12 @@ final readonly class ProblemTransitions
             'alerted_at' => $wasMuted ? null : $problem->alerted_at,
         ])->save();
 
-        $this->note($problem, ProblemActivityType::Resolved, $user, ['cause' => $cause]);
+        $this->note($problem, ProblemActivityType::Resolved, $user, ['cause' => $because]);
+
+        foreach ($this->unresolvedCauses($problem) as $cause) {
+            $this->resolve($cause, $user, $because);
+        }
+
         $this->dependencies->releaseChildren($problem);
         $this->fireAfterCommit(new ProblemResolved($problem));
     }
@@ -110,6 +140,20 @@ final readonly class ProblemTransitions
                 $this->events->dispatch($event);
             });
         });
+    }
+
+    /**
+     * @return iterable<Problem>
+     */
+    private function unresolvedCauses(Problem $problem): iterable
+    {
+        return $problem->children()
+            ->where('explained_by', $problem->fingerprint)
+            ->whereIn('kind', [ProblemKind::Exception, ProblemKind::FailedJob])
+            ->whereNot('state', ProblemState::Resolved)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
     }
 
     private function flappingHold(Problem $problem): ?\DateTimeInterface

@@ -44,7 +44,7 @@ final class IngestServiceProvider extends ServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(PruneCommand::class)->hourlyAt(17)->withoutOverlapping();
+            $schedule->command(PruneCommand::class)->hourlyAt(17)->withoutOverlapping(55);
         });
     }
 

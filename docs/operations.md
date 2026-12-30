@@ -10,6 +10,7 @@ An owner sees one notice at the top of every page while one of these is true.
 |---|---|---|
 | The scheduler is not running | It has not run for 3 minutes | Start `php artisan schedule:work`, or call `php artisan schedule:run` every minute |
 | The queue does not move | A due job waits longer than 5 minutes | Start `php artisan queue:work` |
+| An active check does not run | It is 10 minutes late while the scheduler and the queue work | Look into the log of the server for the reason |
 | Debug mode is on | `APP_DEBUG` is on while `APP_ENV` is `production` | Set `APP_DEBUG=false` and restart |
 | Nobody is notified yet | The workspace has no active channel | Add a channel in the settings |
 

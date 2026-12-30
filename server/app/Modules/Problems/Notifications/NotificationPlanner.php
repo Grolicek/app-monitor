@@ -24,6 +24,8 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class NotificationPlanner
 {
+    private const int FADING_MINUTES = 60;
+
     public function __construct(
         private ChannelSelector $channels,
         private DeliveryPlanner $deliveries,
@@ -101,7 +103,9 @@ final readonly class NotificationPlanner
 
     private function planOpening(Problem $problem): void
     {
-        if ($problem->notify_after?->isFuture() ?? false) {
+        $isHeld = $problem->notify_after?->isFuture() ?? false;
+
+        if ($isHeld || $this->isCauseJustResolved($problem)) {
             return;
         }
 
@@ -116,6 +120,19 @@ final readonly class NotificationPlanner
         $this->claim($problem, ProblemState::Open, 'alerted_at', null, $change, function () use ($problem, $channels): void {
             $this->announce($problem, $this->openingReason($problem), $channels);
         });
+    }
+
+    /**
+     * What follows from a cause that somebody just resolved fades away without a word. New failures reopen the cause.
+     */
+    private function isCauseJustResolved(Problem $problem): bool
+    {
+        return $problem->explained_by !== null && Problem::query()
+            ->where('environment_id', $problem->environment_id)
+            ->where('fingerprint', $problem->explained_by)
+            ->where('state', ProblemState::Resolved)
+            ->where('resolved_at', '>', now()->subMinutes(self::FADING_MINUTES))
+            ->exists();
     }
 
     private function planEscalation(Problem $problem): void

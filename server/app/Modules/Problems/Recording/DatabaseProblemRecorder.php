@@ -10,7 +10,6 @@ use App\Core\Enums\ProblemActivityType;
 use App\Core\Enums\ProblemState;
 use App\Core\Events\ProblemOpened;
 use App\Core\Events\ProblemRepeated;
-use App\Core\Events\ProblemWorsened;
 use App\Models\Environment;
 use App\Models\Problem;
 use Illuminate\Support\Facades\DB;
@@ -21,9 +20,12 @@ final readonly class DatabaseProblemRecorder implements ProblemRecorder
 
     private const int TRANSACTION_ATTEMPTS = 3;
 
+    private const int MAXIMUM_OCCURRENCES = 2_147_483_647;
+
     public function __construct(
         private ProblemTransitions $transitions,
         private DependencyLinker $dependencies,
+        private CauseLinker $causes,
     ) {}
 
     public function record(Environment $environment, ProblemReport $report): Problem
@@ -95,7 +97,9 @@ final readonly class DatabaseProblemRecorder implements ProblemRecorder
         $problem = $this->locked($environment, $report->fingerprint)
             ?? throw new \RuntimeException('The problem disappeared while it was recorded.');
 
+        $this->awaitExplanation($problem, $report);
         $this->dependencies->link($problem);
+        $this->causes->explain($problem, $report->explainedBy);
         $this->transitions->note($problem, ProblemActivityType::Opened, null, [
             'severity' => $report->severity->value,
             'release' => $report->release,
@@ -115,7 +119,7 @@ final readonly class DatabaseProblemRecorder implements ProblemRecorder
             && $report->occurredAt->isBefore($problem->resolved_at);
 
         if ($isLateArrival) {
-            $problem->update(['occurrences' => $problem->occurrences + $report->occurrences]);
+            $problem->update(['occurrences' => min($problem->occurrences + $report->occurrences, self::MAXIMUM_OCCURRENCES)]);
 
             return $problem;
         }
@@ -125,6 +129,8 @@ final readonly class DatabaseProblemRecorder implements ProblemRecorder
         if ($isResolved) {
             $problem->severity = $report->severity;
             $this->transitions->reopen($problem, isRegression: true);
+            $this->awaitExplanation($problem, $report);
+            $this->causes->explain($problem, $report->explainedBy);
 
             return $problem;
         }
@@ -132,10 +138,13 @@ final readonly class DatabaseProblemRecorder implements ProblemRecorder
         $isWorse = $report->severity !== $problem->severity && $report->severity->isAtLeast($problem->severity);
 
         if ($isWorse) {
-            $this->worsen($problem, $report);
+            $this->awaitExplanation($problem, $report);
+            $this->transitions->worsen($problem, $report->severity);
         } else {
             $problem->save();
         }
+
+        $this->causes->explain($problem, $report->explainedBy);
 
         if ($report->occurrences > 0) {
             $this->transitions->fireAfterCommit(new ProblemRepeated($problem));
@@ -148,7 +157,7 @@ final readonly class DatabaseProblemRecorder implements ProblemRecorder
     {
         $added = $isNewEpisode ? max(1, $report->occurrences) : $report->occurrences;
 
-        $problem->occurrences += $added;
+        $problem->occurrences = min($problem->occurrences + $added, self::MAXIMUM_OCCURRENCES);
         $problem->first_seen_at = $problem->first_seen_at->min($report->occurredAt);
         $problem->last_seen_at = $problem->last_seen_at->max($report->occurredAt);
         $problem->context = $report->context;
@@ -160,25 +169,17 @@ final readonly class DatabaseProblemRecorder implements ProblemRecorder
         }
     }
 
-    private function worsen(Problem $problem, ProblemReport $report): void
+    /**
+     * The alert of a problem whose cause is on its way waits a moment, otherwise both would speak.
+     */
+    private function awaitExplanation(Problem $problem, ProblemReport $report): void
     {
-        $previous = $problem->severity;
-
-        $problem->severity = $report->severity;
-        $problem->acknowledged_at = null;
-
-        if ($problem->state === ProblemState::Acknowledged) {
-            $problem->state = ProblemState::Open;
+        if (! $report->awaitsExplanation) {
+            return;
         }
 
-        $problem->save();
-
-        $this->dependencies->link($problem);
-        $this->transitions->note($problem, ProblemActivityType::Worsened, null, [
-            'from' => $previous->value,
-            'to' => $report->severity->value,
-        ]);
-        $this->transitions->fireAfterCommit(new ProblemWorsened($problem));
+        $end = now()->addMinutes((int) config('monitor.problems.dependency_hold_minutes'));
+        $problem->update(['notify_after' => $problem->notify_after?->max($end) ?? $end]);
     }
 
     private function title(ProblemReport $report): string

@@ -44,7 +44,7 @@ final class Redactor
         $text = $text === null ? null : preg_replace(array_keys(self::PATTERNS), array_values(self::PATTERNS), $text);
         $text = $text === null ? null : preg_replace_callback('/(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/', $this->publicAddress(...), $text);
 
-        return $text ?? self::UNREADABLE;
+        return $text === null ? self::UNREADABLE : mb_scrub($text, 'UTF-8');
     }
 
     /**

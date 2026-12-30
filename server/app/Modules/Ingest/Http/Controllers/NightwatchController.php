@@ -11,21 +11,20 @@ use App\Modules\Ingest\Http\Middleware\DecodeBody;
 use App\Modules\Ingest\Recording\EventRecorder;
 use App\Modules\Ingest\Recording\MonitorRecords;
 use App\Modules\Ingest\Sources\NightwatchSource;
-use Illuminate\Contracts\Cache\Repository;
+use App\Modules\Ingest\Storage\IntakeTransaction;
+use App\Modules\Ingest\Storage\Receipts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 final readonly class NightwatchController
 {
-    private const int REPEAT_WINDOW_SECONDS = 600;
-
     public function __construct(
         private ModuleRegistry $modules,
         private EventRecorder $events,
         private MonitorRecords $monitorRecords,
-        private Repository $cache,
+        private IntakeTransaction $transaction,
+        private Receipts $receipts,
     ) {}
 
     /**
@@ -40,21 +39,19 @@ final readonly class NightwatchController
             throw ValidationException::withMessages(['records' => 'The records field is required.']);
         }
 
-        $receipt = "ingest.batch.{$environment->id}.".hash('xxh128', (string) $request->getContent());
-
-        if ($delivery['records'] === [] || ! $this->cache->add($receipt, 1, self::REPEAT_WINDOW_SECONDS)) {
+        if ($delivery['records'] === []) {
             return new JsonResponse(['accepted' => 0], 202);
         }
 
-        try {
-            $source = $this->modules->get(Source::class, NightwatchSource::key());
-            $accepted = $this->events->record($environment, $source->read($environment, $delivery));
-            $accepted += $this->monitorRecords->apply($environment, $delivery);
-        } catch (Throwable $exception) {
-            $this->cache->forget($receipt);
+        $source = $this->modules->get(Source::class, NightwatchSource::key());
+        $accepted = $this->transaction->run(function () use ($request, $environment, $delivery, $source): int {
+            if (! $this->receipts->add($environment, (string) $request->getContent())) {
+                return 0;
+            }
 
-            throw $exception;
-        }
+            return $this->events->record($environment, $source->read($environment, $delivery))
+                + $this->monitorRecords->apply($environment, $delivery);
+        });
 
         return new JsonResponse(['accepted' => $accepted], 202);
     }
