@@ -12,6 +12,7 @@ An owner sees one notice at the top of every page while one of these is true.
 | The queue does not move | A due job waits longer than 5 minutes | Start `php artisan queue:work` |
 | An active check does not run | It is 10 minutes late while the scheduler and the queue work | Look into the log of the server for the reason |
 | Debug mode is on | `APP_DEBUG` is on while `APP_ENV` is `production` | Set `APP_DEBUG=false` and restart |
+| The certificate for mail ends soon | It ends within 21 days, or it cannot be read | Create a new one as [Mail through Microsoft 365](install.md#mail-through-microsoft-365) shows |
 | Nobody is notified yet | The workspace has no active channel | Add a channel in the settings |
 
 The notice needs somebody who looks at it. The next sections cover the time when nobody does.
@@ -28,6 +29,7 @@ The notice needs somebody who looks at it. The next sections cover the time when
 | `scheduler:lastRun` | No run for 3 minutes | |
 | `queue:oldestJob` | A due job waits longer than 5 minutes | |
 | `application:debugMode` | | Debug mode is on in production |
+| `mail:certificate` | | The certificate ends within 21 days or cannot be read. The check appears only when mail uses a certificate |
 
 The answer has status 503 for `fail` and 200 for `pass` and `warn`. Everybody receives the overall status. The checks appear for a caller on the same host and for a request with the token of `MONITOR_HEALTH_TOKEN`.
 
@@ -36,6 +38,29 @@ curl -H "Authorization: Bearer $MONITOR_HEALTH_TOKEN" https://monitor.example.co
 ```
 
 A request that carries a header such as `X-Forwarded-For` counts as foreign even when it comes from the same host. A reverse proxy on the same host therefore has to set that header, as every common one does by default or in its usual configuration.
+
+## Test of mail
+
+This command sends one message with the mailer of `MAIL_MAILER` and explains a failure in one sentence. `--mailer=smtp` or `--mailer=graph` tests another one.
+
+```sh
+docker compose exec web php artisan monitor:mail you@example.com
+```
+
+A success means that the mail server accepted the message. The delivery can still fail later, and the mailbox that sends then receives the report about it.
+
+## Live pages
+
+The mark in the interface says whether a page follows changes live or asks on its own. Asking is slower and shows the same data.
+
+| Setting | Meaning |
+|---|---|
+| `MONITOR_LIVE_HUB` | Address of the hub for the worker and the scheduler, set by the Compose file and the units. An empty value turns live pages off |
+| `MONITOR_LIVE_KEY` | Secret for the keys of the hub. An empty value derives them from `APP_KEY`. It has to be the same in every role |
+
+Port 8082 of the web role takes signals from the other roles. Do not publish it. A person who signs out or leaves a workspace receives signals for 3 more minutes at most, and a signal never contains monitored data.
+
+When pages stay on asking, look for `The live hub did not take a signal` in the logs of the worker and the scheduler, and check that the reverse proxy does not buffer `/.well-known/mercure`.
 
 ## Outside heartbeat
 

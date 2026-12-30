@@ -15,6 +15,7 @@ A `Source` turns a delivery into `IncomingEvent` objects. The `EventStore` saves
 | `app/Modules/Issues` | Issue trackers, issue rules and fix runners |
 | `app/Modules/Export` | Exporters |
 | `app/Modules/Account` | Sign in, setup, members, workspace access |
+| `app/Modules/Live` | Signals that tell open pages what changed |
 | `app/Modules/SelfCheck` | Health addresses, findings about the monitor itself, outside heartbeat |
 | `app/Http/Api` | Reading and settings endpoints of `docs/api.md` |
 
@@ -31,6 +32,27 @@ Each module has one service provider, its routes in a `routes.php` beside it and
 ## Domain events
 
 `ProblemOpened`, `ProblemWorsened`, `ProblemReopened`, `ProblemRepeated`, `ProblemResolved` and `ProblemAcknowledged` each carry the `Problem`. `ReleaseDeployed` carries the `Release`.
+
+`EnvironmentChanged` carries the id of an environment and the part that changed. The intake fires it for data that is written without model events.
+
+## Live pages
+
+1. A change is committed. `ModelChanges` and `EnvironmentChanged` tell the `ChangeCollector` which environment or workspace it belongs to.
+2. The collector lets each part of an environment speak at most once in a second for each role, and passes a signal to the `Hub`. The web role does it after its answer has left.
+3. `MercureHub` publishes to the hub inside the web server, in process in the web role and over HTTP from the others. `NoHub` takes its place when `MONITOR_LIVE_HUB` is empty.
+4. The browser reads the affected lists again through the normal API, so a signal needs no permissions of its own. It holds only the id of the workspace, the id of the environment and the names of the parts.
+
+A change within the second after a signal sends nothing. The browser therefore reads once at the signal and once more 1.2 seconds after the last one, which covers it. While live, the pages still ask every two minutes.
+
+One tab holds the stream and passes the signals to the other tabs of the browser, because a browser opens only six connections to one server over HTTP/1.1. A new part needs a case in `ChangedPart` and its lists in `resources/js/lib/live.ts`.
+
+A failing hub costs at most half a second and is then left alone for ten seconds. Measured in containers on one host:
+
+| Measurement | Result |
+|---|---|
+| From sending an event to the signal in the stream | 45 ms |
+| From a heartbeat to the changed row in a browser | 140 to 280 ms, up to 1.4 s when the signal is held back |
+| Memory of 200 open streams | 13 MB |
 
 ## Adding a module
 

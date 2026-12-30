@@ -53,7 +53,7 @@ Every role applies missing database migrations when it starts. A lock in the dat
 
 ## The first alert
 
-1. Open Settings, Notifications and add a channel. A webhook, a Nextcloud Talk conversation and mail are available. Mail needs the `MAIL_` lines in `.env` first, and `docker compose up --detach` after changing them.
+1. Open Settings, Notifications and add a channel. A webhook, a Nextcloud Talk conversation and mail are available. Mail needs the `MAIL_` lines in `.env` first, and `docker compose up --detach` after changing them. [Mail through Microsoft 365](#mail-through-microsoft-365) needs no SMTP. `docker compose exec web php artisan monitor:mail you@example.com` sends a test message.
 2. Press Send test.
 3. Open Settings, Projects, create a project with the platform `other` and turn observe mode off. Observe mode shows problems and sends nothing.
 4. Add an environment, mark it as production and copy its token.
@@ -108,6 +108,8 @@ location / {
 }
 ```
 
+Open pages follow changes over a long answer from `/.well-known/mercure`. nginx passes it on without buffering, because the answer carries `X-Accel-Buffering: no`. Do not ignore that header, and keep `proxy_read_timeout` above 30 seconds. Another proxy must not buffer or compress this path. The pages fall back to asking every 15 to 60 seconds when the stream does not get through.
+
 ## Install with Podman and systemd
 
 The units in `packaging/quadlet` run without root. They need Podman 5.
@@ -146,6 +148,72 @@ The units in `packaging/quadlet` run without root. They need Podman 5.
    ```
 
 The sections below use Docker Compose. With Podman, `podman exec monitor-web` takes the place of `docker compose exec web`, and `systemctl --user restart monitor-web monitor-worker monitor-scheduler` takes the place of `docker compose up --detach`.
+
+## Mail through Microsoft 365
+
+With `MAIL_MAILER=graph` every message leaves through Microsoft Graph. The monitor signs in as an application, either with a client secret or with a certificate. The steps in Microsoft 365 are untested here.
+
+1. In the Microsoft Entra admin center open App registrations and register an application for this directory only. It needs no redirect address. Note the tenant ID and the client ID.
+
+2. Choose the mailbox that sends. A shared mailbox is enough. Then allow the application to use it in one of two ways.
+
+   **Only this mailbox, recommended.** Do not add `Mail.Send` in Entra, because that permission covers every mailbox and adds to this one. Take the application ID and the object ID from Enterprise applications, and run this in Exchange Online PowerShell.
+
+   ```powershell
+   New-ServicePrincipal -AppId APPLICATION_ID -ObjectId OBJECT_ID -DisplayName "Monitor"
+   New-ManagementScope -Name "Monitor mailbox" -RecipientRestrictionFilter "EmailAddresses -eq 'monitor@example.com'"
+   New-ManagementRoleAssignment -App OBJECT_ID -Role "Application Mail.Send" -CustomResourceScope "Monitor mailbox"
+   Test-ServicePrincipalAuthorization -Identity OBJECT_ID -Resource monitor@example.com
+   ```
+
+   The last command shows `InScope` as `True`. Exchange applies a change after 30 minutes to 2 hours.
+
+   **Every mailbox.** Open API permissions of the application, add the application permission `Mail.Send` of Microsoft Graph and grant admin consent.
+
+3. Create one credential under Certificates & secrets.
+
+   - For a client secret, copy its value and not its ID.
+   - For a certificate, create it on the host and upload `mail.crt`. The key stays with you.
+
+   ```sh
+   openssl req -x509 -newkey rsa:2048 -sha256 -days 365 -nodes -subj "/CN=monitor" -keyout mail.key -out mail.crt
+   printf 'MAIL_GRAPH_CERTIFICATE=%s\nMAIL_GRAPH_CERTIFICATE_KEY=%s\n' "$(base64 < mail.crt | tr -d '\n')" "$(base64 < mail.key | tr -d '\n')" >> .env
+   ```
+
+4. Add the other settings to `.env`. With a client secret, `MAIL_GRAPH_CLIENT_SECRET` takes the place of the two certificate lines.
+
+   ```sh
+   MAIL_MAILER=graph
+   MAIL_FROM_ADDRESS=monitor@example.com
+   MAIL_GRAPH_TENANT=TENANT_ID
+   MAIL_GRAPH_CLIENT_ID=CLIENT_ID
+   ```
+
+5. Apply the settings and send a test message.
+
+   ```sh
+   docker compose up --detach
+   docker compose exec web php artisan monitor:mail you@example.com
+   ```
+
+| Setting | Meaning |
+|---|---|
+| `MAIL_GRAPH_TENANT` | ID or domain of the tenant |
+| `MAIL_GRAPH_CLIENT_ID` | Client ID of the application |
+| `MAIL_GRAPH_CLIENT_SECRET` | Value of the client secret, ignored when a certificate is set |
+| `MAIL_GRAPH_CERTIFICATE` | Certificate as PEM or PFX, either base64 in one line or the path of a file |
+| `MAIL_GRAPH_CERTIFICATE_KEY` | Private RSA key in the same two forms. Leave it empty when the certificate value holds the key as well |
+| `MAIL_GRAPH_CERTIFICATE_PASSPHRASE` | Passphrase of the key or of the PFX |
+| `MAIL_GRAPH_MAILBOX` | Mailbox that sends, `MAIL_FROM_ADDRESS` by default |
+| `MAIL_GRAPH_SAVE_TO_SENT_ITEMS` | `true` keeps a copy in Sent Items, `false` is the default |
+| `MAIL_GRAPH_LOGIN_URL` | Address for the sign in of a national cloud, such as `https://login.microsoftonline.us` |
+| `MAIL_GRAPH_URL` | Address of Microsoft Graph in that cloud, such as `https://graph.microsoft.us` |
+
+- A path leads to a file inside the container, so it needs a volume in the roles `web`, `worker` and `scheduler`, and the user 10001 has to be able to read it. The form in base64 needs neither.
+- With Podman, a secret can hold the key. Store the base64 text with `podman secret create monitor-mail-key -` and add `Secret=monitor-mail-key,type=env,target=MAIL_GRAPH_CERTIFICATE_KEY` to the three units of the server.
+- A message with its attachments may take up to 4 MB in the encoded form.
+- Without a copy in Sent Items, Exchange writes the plain text version of a message itself. With a copy, the message arrives exactly as the monitor wrote it.
+- The monitor warns its owners 21 days before the certificate ends. It cannot see the end of a client secret, so note that date yourself.
 
 ## Connect an application
 
@@ -245,7 +313,7 @@ docker compose build --pull
 docker compose up --detach --wait
 ```
 
-The agents keep their records while the server restarts. To return to an older version, check out that version, build it and restore the backup.
+With Podman, copy the units of `packaging/quadlet` again as well. The agents keep their records while the server restarts. To return to an older version, check out that version, build it and restore the backup.
 
 ## Backup
 
@@ -290,6 +358,8 @@ Measured on one host with 12 processors.
 | `MONITOR_WEB_THREADS` | 4 | Requests served at once from the start |
 | `MONITOR_WEB_MAXIMUM_THREADS` | 12 | Requests served at once under load |
 | `MONITOR_WEB_LOG_LEVEL` | `WARN` | Messages of the web server |
+
+Open pages hold no request thread. 200 open streams took 13 MB in the web role.
 
 ## When something is wrong
 

@@ -37,6 +37,12 @@ The invitation link opens the page `/invitations/{membership}?expires=&mailed=&s
 
 A new address of an account counts after a press on the page `/confirm-email?address=&expires=&signature=`, which opens from a mail to the new address and works for 24 hours. The present address stays active until then and receives a message about the request and about the change. A new password cancels a waiting change. A sign in through OpenID Connect that fails returns to `/login?error=` with `oidc_failed`, `oidc_unverified_email`, `oidc_unverified_account` or `oidc_unknown_member`. The first sign in links only to an account whose address is confirmed, or to an invited person without an account. The two factor paths answer 423 until the password was confirmed through `/user/confirm-password`.
 
+## Live signals
+
+`POST /api/v1/live` answers `{data: {url, renewAfterSeconds}}` and sets the cookie `monitor_live`, or `{data: null}` when this server has no hub or the person has no workspace. The cookie opens the stream at `url` for 180 seconds, for the workspaces of the person only. Ask again after `renewAfterSeconds` and open a new stream before closing the present one.
+
+Each message of the stream is `{workspace, environment, parts}`. `workspace` is an id, `environment` is an id or null, and `parts` lists what changed: `problems`, `traffic`, `queues`, `services`, `checks`, `schedule`, `releases` or `settings`. Read the changed lists through the paths below.
+
 ## Reading
 
 All paths below start with `/api/v1/workspaces/{workspace}`.
@@ -60,7 +66,7 @@ All paths below start with `/api/v1/workspaces/{workspace}`.
 
 Unresolved means open or acknowledged. A muted problem counts nowhere, neither in `meta.counts` nor in `counts`, `problems` and `openProblems` of the overview, and it does not change the status of its environment. The filter `state=muted` finds it. The service keeps its own status.
 
-The `key` of a finding is `scheduler` when the scheduler has not run for 3 minutes, `queue` when a due job waits longer than 5 minutes, `debug` when debug mode is on in production, and `channel` when the workspace has no active channel.
+The `key` of a finding is `scheduler` when the scheduler has not run for 3 minutes, `queue` when a due job waits longer than 5 minutes, `debug` when debug mode is on in production, `mail_certificate` when the certificate that signs in for mail ends within 21 days or cannot be read, and `channel` when the workspace has no active channel.
 
 ```ts
 type Status = 'ok' | 'warning' | 'critical' | 'silent' | 'unknown'
