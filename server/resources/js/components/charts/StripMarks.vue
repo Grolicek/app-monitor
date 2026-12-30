@@ -11,7 +11,8 @@ const props = defineProps<{ start: Date; problems: ProblemSummary[]; releases: R
 const SINGLE = 20;
 const PADDING = 14;
 const GLYPH = 14;
-const FLAG = 9;
+const FLAG = 8;
+const FLAG_MIDDLE = FLAG / 2;
 const DIGIT = 8;
 const BETWEEN = 4;
 const lane = ref<HTMLElement>();
@@ -21,8 +22,16 @@ const events = computed(() => [
     ...props.problems.flatMap((problem): StripEvent[] => placed(problem.openedAt, { problem })),
     ...props.releases.flatMap((release): StripEvent[] => placed(release.deployedAt, { release })),
 ]);
-const releaseLines = computed(() => events.value.filter((event) => event.release !== undefined));
-const groups = computed(() => groupMarks(events.value, width.value, sizeOf));
+const groups = computed(() =>
+    groupMarks(events.value, width.value, sizeOf).map((group) => {
+        const lines = group.marks
+            .filter((event) => event.release !== undefined)
+            .map((event) => ({ x: Math.round(event.position * width.value), event }));
+        const flag = group.marks.length === 1 ? lines[0] : undefined;
+
+        return { marks: group.marks, lines, isFlag: flag !== undefined, x: flag ? flag.x + FLAG_MIDDLE : group.x };
+    }),
+);
 
 function placed<T extends object>(at: string, event: T): (T & { position: number; at: string })[] {
     const position = positionOf(props.start, at);
@@ -47,18 +56,22 @@ function sizeOf(group: StripEvent[]): number {
 
 <template>
     <div ref="lane" class="pointer-events-none absolute inset-0">
-        <span
-            v-for="line in releaseLines"
-            :key="`${line.release?.version}-${line.at}`"
-            class="absolute top-4 bottom-0 w-px bg-ink-3"
-            :style="{ left: `${round(line.position * 100)}%` }"
-        />
-        <StripMark
+        <template
             v-for="group in groups"
             :key="group.marks.map((event) => event.problem?.id ?? event.release?.version).join()"
-            class="pointer-events-auto absolute top-1 -translate-x-1/2"
-            :style="{ left: `${round(group.x)}px` }"
-            :events="group.marks"
-        />
+        >
+            <span
+                v-for="line in group.lines"
+                :key="`${line.event.release?.version}-${line.event.at}`"
+                class="absolute bottom-0 w-px bg-ink-2"
+                :class="group.isFlag ? 'top-2 z-1' : 'top-4'"
+                :style="{ left: `${line.x}px` }"
+            />
+            <StripMark
+                class="pointer-events-auto absolute top-1 -translate-x-1/2"
+                :style="{ left: `${round(group.x)}px` }"
+                :events="group.marks"
+            />
+        </template>
     </div>
 </template>

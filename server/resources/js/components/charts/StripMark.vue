@@ -108,7 +108,7 @@ onBeforeUnmount(() => clearTimeout(timer));
                     </span>
                 </template>
                 <template v-if="releases > 0">
-                    <ReleaseFlag :class="events.length === 1 ? 'translate-x-1' : undefined" />
+                    <ReleaseFlag :is-on-line="events.length === 1" />
                     <span v-if="releases > 1" class="text-ink-2">{{ format.number(releases) }}</span>
                 </template>
             </button>
