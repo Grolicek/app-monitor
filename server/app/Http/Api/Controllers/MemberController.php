@@ -32,7 +32,7 @@ final readonly class MemberController
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255'],
             'role' => ['required', Rule::enum(MemberRole::class)],
-        ]);
+        ], attributes: ['name' => __('fields.name.member')]);
         $invitation = $this->members->invite($workspace, $input['name'], $input['email'], MemberRole::from($input['role']));
 
         return Answer::record([

@@ -7,6 +7,7 @@ namespace App\Modules\Issues\Console;
 use App\Models\IssueConnection;
 use App\Modules\Issues\Jobs\SyncIssues;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Database\Eloquent\Builder;
 
 final class SyncIssuesCommand extends Command
 {
@@ -18,6 +19,7 @@ final class SyncIssuesCommand extends Command
     {
         IssueConnection::query()
             ->where('is_enabled', true)
+            ->whereHas('project.workspace', fn (Builder $workspace) => $workspace->withoutDemo())
             ->orderBy('id')
             ->each(function (IssueConnection $connection): void {
                 SyncIssues::dispatch($connection->id);

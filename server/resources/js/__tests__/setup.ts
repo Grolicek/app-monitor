@@ -5,7 +5,17 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { i18n, setLocale } from '@/i18n';
 
 const Blank = { template: '<div />' };
-const NAMES = ['problem', 'problems', 'environment', 'event', 'project', 'settings-projects', 'login', 'home'];
+const NAMES = [
+    'settings-channels',
+    'problem',
+    'problems',
+    'environment',
+    'event',
+    'project',
+    'settings-projects',
+    'login',
+    'home',
+];
 
 export async function mountAt(
     component: Component,

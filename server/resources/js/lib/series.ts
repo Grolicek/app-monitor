@@ -3,6 +3,7 @@ import { round } from './strip';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+const SCAN_STEP = 5 * MINUTE;
 const TICK_STEPS = [
     10 * MINUTE,
     15 * MINUTE,
@@ -45,32 +46,38 @@ export function linePath(
     return path;
 }
 
-function firstTick(from: number, step: number): Date {
-    const tick = new Date(from);
-
-    if (step >= DAY) {
-        tick.setHours(24, 0, 0, 0);
-
-        return tick;
-    }
-
-    const midnight = new Date(from);
-    midnight.setHours(0, 0, 0, 0);
-    const steps = Math.ceil((from - midnight.getTime()) / step);
-
-    return new Date(midnight.getTime() + steps * step);
-}
-
-export function timeTicks(from: number, to: number, wanted: number): Date[] {
-    const step = TICK_STEPS.find((candidate) => (to - from) / candidate <= wanted) ?? 10 * DAY;
+function dayTicks(from: number, to: number, days: number): Date[] {
     const ticks: Date[] = [];
-    let tick = firstTick(from, step);
-    const lastUseful = to - (to - from) * 0.05;
+    const tick = new Date(from);
+    tick.setHours(24, 0, 0, 0);
 
-    while (tick.getTime() < lastUseful) {
-        ticks.push(tick);
-        tick = new Date(tick.getTime() + step);
+    while (tick.getTime() < to) {
+        ticks.push(new Date(tick));
+        tick.setDate(tick.getDate() + days);
+        tick.setHours(0, 0, 0, 0);
     }
 
     return ticks;
+}
+
+function clockTicks(from: number, to: number, stepMinutes: number): Date[] {
+    const ticks: Date[] = [];
+
+    for (let time = Math.ceil(from / SCAN_STEP) * SCAN_STEP; time < to; time += SCAN_STEP) {
+        const moment = new Date(time);
+
+        if ((moment.getHours() * 60 + moment.getMinutes()) % stepMinutes === 0) {
+            ticks.push(moment);
+        }
+    }
+
+    return ticks;
+}
+
+/** Ticks follow the clock on the wall, so they stay on full hours and midnights across a clock change. */
+export function timeTicks(from: number, to: number, wanted: number): Date[] {
+    const step = TICK_STEPS.find((candidate) => (to - from) / candidate <= wanted) ?? 10 * DAY;
+    const lastUseful = to - (to - from) * 0.05;
+
+    return step >= DAY ? dayTicks(from, lastUseful, step / DAY) : clockTicks(from, lastUseful, step / MINUTE);
 }

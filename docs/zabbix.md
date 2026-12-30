@@ -88,6 +88,6 @@ The template holds the same table as the value map `Monitor status`.
 - An `id` stays the same when the name changes, so the history of an item survives a new name.
 - `lastContact` and `p95Milliseconds` are absent when there is nothing to report.
 - Values of requests are averages of the last five complete minutes.
-- Problems hidden beneath another problem are not counted.
+- Problems hidden beneath another problem and muted problems are not counted, and a muted problem does not change the status of its environment.
 
 The answer carries an `ETag`, and a request with a matching `If-None-Match` receives status 304. A wrong token receives 401. Status 503 means that the first summary is not ready.

@@ -7,6 +7,13 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/** The same clock time comes twice or never within an hour of a clock change, so the zone has to be named. */
+function isNearClockChange(date: Date): boolean {
+    const offsetAt = (time: number): number => new Date(time).getTimezoneOffset();
+
+    return offsetAt(date.getTime() - HOUR) !== offsetAt(date.getTime() + HOUR);
+}
+
 export function createFormat(locale: Locale) {
     const tag = LOCALE_TAGS[locale];
     const whole = new Intl.NumberFormat(tag, { maximumFractionDigits: 0, useGrouping: true });
@@ -16,6 +23,7 @@ export function createFormat(locale: Locale) {
     const relative = new Intl.RelativeTimeFormat(tag, { numeric: 'always', style: 'short' });
     const present = new Intl.RelativeTimeFormat(tag, { numeric: 'auto' });
     const clock = new Intl.DateTimeFormat(tag, { hour: '2-digit', minute: '2-digit' });
+    const zonedClock = new Intl.DateTimeFormat(tag, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
     const clockWithSeconds = new Intl.DateTimeFormat(tag, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const day = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short' });
     const dayWithWeekday = new Intl.DateTimeFormat(tag, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -24,6 +32,13 @@ export function createFormat(locale: Locale) {
         month: 'short',
         hour: '2-digit',
         minute: '2-digit',
+    });
+    const zonedMoment = new Intl.DateTimeFormat(tag, {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
     });
     const complete = new Intl.DateTimeFormat(tag, {
         weekday: 'long',
@@ -35,6 +50,12 @@ export function createFormat(locale: Locale) {
         second: '2-digit',
         timeZoneName: 'short',
     });
+
+    function unambiguous(value: string | Date, plain: Intl.DateTimeFormat, zoned: Intl.DateTimeFormat): string {
+        const date = new Date(value);
+
+        return (isNearClockChange(date) ? zoned : plain).format(date);
+    }
 
     function unit(value: number, name: string): string {
         return `${value < 10 ? oneDecimal.format(value) : whole.format(value)}${NO_BREAK_SPACE}${name}`;
@@ -98,11 +119,11 @@ export function createFormat(locale: Locale) {
         percent: (value: number) => percentage.format(value / 100),
         duration,
         ago,
-        clock: (value: string | Date) => clock.format(new Date(value)),
+        clock: (value: string | Date) => unambiguous(value, clock, zonedClock),
         clockWithSeconds: (value: string | Date) => clockWithSeconds.format(new Date(value)),
         day: (value: string | Date) => day.format(new Date(value)),
         weekday: (value: string | Date) => dayWithWeekday.format(new Date(value)),
-        moment: (value: string | Date) => moment.format(new Date(value)),
+        moment: (value: string | Date) => unambiguous(value, moment, zonedMoment),
         complete: (value: string | Date) => complete.format(new Date(value)),
     };
 }

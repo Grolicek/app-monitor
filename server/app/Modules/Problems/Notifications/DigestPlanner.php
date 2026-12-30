@@ -35,7 +35,7 @@ final readonly class DigestPlanner
 
     public function plan(): void
     {
-        foreach (Workspace::query()->lazyById(100) as $workspace) {
+        foreach (Workspace::query()->withoutDemo()->lazyById(100) as $workspace) {
             rescue(fn () => $this->planWorkspace($workspace));
         }
     }

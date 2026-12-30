@@ -27,6 +27,7 @@ import type {
     ScheduledTask,
     Service,
     Session,
+    WorkspaceHealth,
     WorkspaceSettings,
 } from './types';
 
@@ -84,6 +85,7 @@ export function workspaceApi(workspace: string) {
 
     return {
         overview: (signal?: AbortSignal) => requestData<Overview>('GET', `${root}/overview`, undefined, signal),
+        health: (signal?: AbortSignal) => requestData<WorkspaceHealth>('GET', `${root}/health`, undefined, signal),
         problems: (filters: ProblemFilters, cursor: string | null, signal?: AbortSignal) =>
             request<Page<ProblemSummary, { counts: ProblemCounts }>>(
                 'GET',

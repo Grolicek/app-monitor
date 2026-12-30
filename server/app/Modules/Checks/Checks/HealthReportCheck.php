@@ -50,7 +50,7 @@ final readonly class HealthReportCheck implements Check, DescribesFields
         if ($status === ServiceStatus::Unknown) {
             return new CheckResult(
                 ServiceStatus::Critical,
-                "Answered with status {$page->status}, but without a readable health report.",
+                __('Answered with status :status, but without a readable health report.', ['status' => $page->status]),
                 $page->durationMilliseconds,
             );
         }
@@ -58,7 +58,7 @@ final readonly class HealthReportCheck implements Check, DescribesFields
         if ($status === ServiceStatus::Ok && $page->status >= 400) {
             return new CheckResult(
                 ServiceStatus::Critical,
-                "The report passes, but the answer has status {$page->status}.",
+                __('The report passes, but the answer has status :status.', ['status' => $page->status]),
                 $page->durationMilliseconds,
             );
         }
@@ -109,9 +109,9 @@ final readonly class HealthReportCheck implements Check, DescribesFields
     private function summary(ServiceStatus $status, array $affectedParts): string
     {
         $summary = match ($status) {
-            ServiceStatus::Ok => 'The service reports that everything passes.',
-            ServiceStatus::Warning => 'The service reports a warning.',
-            default => 'The service reports a failure.',
+            ServiceStatus::Ok => __('The service reports that everything passes.'),
+            ServiceStatus::Warning => __('The service reports a warning.'),
+            default => __('The service reports a failure.'),
         };
 
         if ($status === ServiceStatus::Ok || $affectedParts === []) {
@@ -121,7 +121,9 @@ final readonly class HealthReportCheck implements Check, DescribesFields
         $names = implode(', ', array_slice($affectedParts, 0, self::MAXIMUM_NAMES));
         $more = count($affectedParts) - self::MAXIMUM_NAMES;
 
-        return "{$summary} Affected: {$names}".($more > 0 ? " and {$more} more." : '.');
+        return $summary.' '.($more > 0
+            ? __('Affected: :names and :count more.', ['names' => $names, 'count' => $more])
+            : __('Affected: :names.', ['names' => $names]));
     }
 
     private function printable(string $name): string

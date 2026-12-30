@@ -46,7 +46,7 @@ final readonly class PageFetcher
             $url = $this->resolve($url, $location);
         }
 
-        throw new CheckFailure('The address redirects too many times.');
+        throw new CheckFailure(__('The address redirects too many times.'));
     }
 
     private function request(string $url, float $timeoutSeconds, string $accept): Response
@@ -71,7 +71,7 @@ final readonly class PageFetcher
         try {
             return (string) UriResolver::resolve(new Uri($url), new Uri($location));
         } catch (InvalidArgumentException) {
-            throw new CheckFailure('The address redirects to an invalid address.');
+            throw new CheckFailure(__('The address redirects to an invalid address.'));
         }
     }
 
@@ -80,11 +80,11 @@ final readonly class PageFetcher
         preg_match('/cURL error (\d+)/', $message, $matches);
 
         return match ((int) ($matches[1] ?? 0)) {
-            6 => 'The host name cannot be resolved.',
-            7 => 'The connection was refused.',
-            28 => 'No answer arrived in time.',
-            35, 51, 58, 60, 83 => 'The secure connection failed, for example because of an invalid certificate.',
-            default => 'The connection failed.',
+            6 => __('The host name cannot be resolved.'),
+            7 => __('The connection was refused.'),
+            28 => __('No answer arrived in time.'),
+            35, 51, 58, 60, 83 => __('The secure connection failed, for example because of an invalid certificate.'),
+            default => __('The connection failed.'),
         };
     }
 }

@@ -4,6 +4,8 @@ The browser uses `/api/v1` with the session cookie and the `X-XSRF-TOKEN` header
 
 `{workspace}` is a slug. `{environment}`, `{problem}` and other records are ids and must belong to a workspace of the signed in person, otherwise the answer is 404.
 
+The text of an error is in the language of the signed in person, or in the one of the `Accept-Language` header for a guest. It names a field with the label of its form. Answers for machines are English.
+
 Roles: a viewer reads, a member also acts on problems, an owner also changes settings.
 
 ## Session
@@ -37,6 +39,7 @@ All paths below start with `/api/v1/workspaces/{workspace}`.
 | Path | Query | Answer |
 |---|---|---|
 | `GET /overview` | | `Overview` |
+| `GET /health` | | owners only, `{findings: [{key, since}]}` about the monitor itself, the most serious first |
 | `GET /problems` | `state` (`unresolved` by default, or a state, or `all`), `severity`, `kind`, `project`, `environment`, `owner` (`me` or id), `search`, `cursor` | list of `ProblemSummary`, with `meta.counts: {unresolved, critical, warning, mine}` |
 | `GET /problems/{problem}` | | `ProblemDetail` |
 | `GET /problems/{problem}/events` | `cursor` | list of `EventSummary` |
@@ -49,6 +52,10 @@ All paths below start with `/api/v1/workspaces/{workspace}`.
 | `GET /environments/{environment}/tasks` | | list of `ScheduledTask` |
 | `GET /environments/{environment}/events` | `type`, `group`, `status`, `cursor` | list of `EventSummary` |
 | `GET /events/{event}` | | `EventSummary` with `payload` and `related: [EventSummary]` of the same trace |
+
+Unresolved means open or acknowledged. A muted problem counts nowhere, neither in `meta.counts` nor in `counts`, `problems` and `openProblems` of the overview, and it does not change the status of its environment. The filter `state=muted` finds it. The service keeps its own status.
+
+The `key` of a finding is `scheduler` when the scheduler has not run for 3 minutes, `queue` when a due job waits longer than 5 minutes, `debug` when debug mode is on in production, and `channel` when the workspace has no active channel.
 
 ```ts
 type Status = 'ok' | 'warning' | 'critical' | 'silent' | 'unknown'
@@ -71,6 +78,7 @@ interface EnvironmentSummary extends Place {
   release: string | null
   openProblems: { critical: number; warning: number }
   services: { id: number; name: string; status: Status }[]
+  activityStartsAt: string                   // start of the first slot, a full hour in UTC
   activity: number[]                         // requests plus jobs per hour, last 24 hours, oldest first
   failures: number[]                         // failures per hour, same slots
   requestsPerMinute: number | null
@@ -123,7 +131,7 @@ interface MetricSeries {
 
 interface GroupSummary { groupHash: string; name: string; count: number; failures: number; averageMs: number | null; p95: number | null; lastSeenAt: string }
 interface Queue { id: number; connection: string; name: string; status: Status; waiting: number; delayed: number; reserved: number; oldestDueSeconds: number; failuresLastHour: number; measuredAt: string | null; samples: { measuredAt: string; waiting: number }[] }
-interface ScheduledTask { id: number; groupHash: string; name: string; cron: string; timezone: string; status: Status; lastStatus: string | null; lastRunAt: string | null; lastDurationMs: number | null; nextDueAt: string | null; consecutiveFailures: number }
+interface ScheduledTask { id: number; groupHash: string; name: string; cron: string; timezone: string; status: Status; lastStatus: string | null; lastRunAt: string | null; lastDurationMs: number | null; runningSince: string | null; nextDueAt: string | null; consecutiveFailures: number }
 interface EventSummary { id: number; type: string; name: string; status: string | null; statusCode: number | null; durationMs: number | null; occurredAt: string; host: string | null; release: string | null; traceId: string | null }
 ```
 
@@ -166,6 +174,10 @@ Each answers with the fresh `ProblemDetail`.
 
 Channels, exports and issue connections are readable by owners only.
 
+A deleted project or environment disappears at once and its token stops working. A queued job deletes the data afterwards.
+
+The demo workspace is never evaluated and sends nothing. A test message, a new issue and a proposed fix answer 422 there.
+
 `ModuleForm` is `{key, fields: [{name, type: 'text' | 'secret' | 'url' | 'email_list' | 'number' | 'boolean' | 'select' | 'project_list' | 'environment_list', required, options?, default?}]}`. The interface translates labels from the module key and field name.
 
 ## Machines
@@ -190,6 +202,10 @@ An error body is `{message, stop, refresh_in?}`. With `stop` the sender discards
 
 The `payload` of a stored exception holds `exceptionClass`, `message`, `file`, `line` and `trace` in the shape of `ProblemDetail.context`. A job attempt, a request and a task hold the text of their exception in `message`.
 
+A batch that is no valid JSON, because one relayed message was broken, still delivers every record that starts with `{"t":"` or `{"v":1,"t":"`. The broken message is dropped. The answer is 400 only when no record can be read.
+
+A scheduled task may report its start with the status `started`, as a `scheduled-task` record or as an event of the type `scheduled_task`. It is stored on the task and creates no event. The task then counts as running until it ends, for at most three usual durations or one hour, whichever is longer. A run that did not end by then is reported as unfinished.
+
 ### Records of the Laravel extension
 
 The extension writes to the same local socket as the official package, so an application has one connection and one intake path. `POST /api/ingest/nightwatch` therefore accepts these record types beside the official ones. The fields after `t` match the body of the endpoint named in the table.
@@ -200,6 +216,34 @@ The extension writes to the same local socket as the official package, so an app
 | `monitor-heartbeat` | `/ingest/heartbeat` |
 | `monitor-queues` | `/ingest/queues` |
 | `monitor-schedule` | `/ingest/schedule` |
+
+### Webhook channel
+
+A webhook receives a POST with this body. `X-Monitor-Timestamp` holds the unix time and `X-Monitor-Signature` the hexadecimal HMAC SHA256 of the timestamp, a dot and the body, with the secret of the channel as the key.
+
+```ts
+interface WebhookBody {
+  event: 'opened' | 'worsened' | 'reopened' | 'reminder' | 'escalated' | 'resolved' | 'digest' | 'issue_flood' | 'test'
+  title: string; summary: string
+  problem: {
+    id: number; title: string; kind: string; severity: Severity; state: ProblemState; occurrences: number
+    url: string; facts: { label: string; value: string }[]
+  } | null                                   // null for digest, issue_flood and test
+  place: { project: string; environment: string; isProduction: boolean; service: string | null } | null
+  items: { title: string; severity: Severity; place: string; note: string; url: string }[]   // the problems of a digest
+}
+```
+
+`extensions/laravel/tests/Fixtures/webhook.json` is an example that the tests of both sides use.
+
+### State of the monitor
+
+| Path | Answer |
+|---|---|
+| `GET /readyz` | `{status}` with 200 while the database answers, otherwise 503 |
+| `GET /healthz` | `{status}` with 200 for `pass` and `warn`, and 503 for `fail`, with `checks` for a caller on the same host or with the token of `MONITOR_HEALTH_TOKEN` |
+
+Both use the format `application/health+json` and need no sign in. `docs/operations.md` explains them.
 
 ### Local socket
 

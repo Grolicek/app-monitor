@@ -5,17 +5,28 @@ declare(strict_types=1);
 namespace App\Modules\Ingest\Recording;
 
 use App\Core\Data\IncomingEvent;
+use App\Core\Enums\EventType;
 use App\Models\Environment;
 use App\Models\ScheduledTask;
 use App\Modules\Ingest\Reading\Fields;
 use App\Modules\Ingest\Reading\TaskIdentity;
 use App\Modules\Ingest\Storage\GroupHash;
+use Carbon\CarbonImmutable;
 
 /**
  * Applies the runs of scheduled tasks to the task list.
  */
 final class TaskRunRecorder
 {
+    private const string STARTED = 'started';
+
+    private const int CLOCK_TOLERANCE_SECONDS = 2;
+
+    public static function isStart(IncomingEvent $event): bool
+    {
+        return $event->type === EventType::ScheduledTask && $event->status === self::STARTED;
+    }
+
     /**
      * @param  list<IncomingEvent>  $runs
      */
@@ -112,11 +123,42 @@ final class TaskRunRecorder
             return;
         }
 
+        if (self::isStart($run)) {
+            $this->start($task, $occurredAt);
+
+            return;
+        }
+
         $task->last_run_at = $occurredAt;
         $task->last_status = $run->status;
         $task->last_duration_us = $run->durationMicroseconds;
         $task->consecutive_failures = $run->status === 'failed' ? $task->consecutive_failures + 1 : 0;
+        $this->endRun($task, $occurredAt);
         $this->moveDueDate($task, $run);
+    }
+
+    /**
+     * The oldest unfinished run counts, so a task that starts again and again without an end still shows.
+     */
+    private function start(ScheduledTask $task, CarbonImmutable $startedAt): void
+    {
+        $isStartedAgain = $task->last_started_at?->addSeconds($task->longestRunningSeconds())->isAfter($startedAt) ?? false;
+
+        if ($task->running_since === null || ! $isStartedAgain) {
+            $task->running_since = $startedAt;
+        }
+
+        $task->last_started_at = $startedAt;
+    }
+
+    /**
+     * A run that started later than the one that ended is still going on.
+     */
+    private function endRun(ScheduledTask $task, CarbonImmutable $startedAt): void
+    {
+        $isAnotherRunning = $task->last_started_at?->isAfter($startedAt->addSeconds(self::CLOCK_TOLERANCE_SECONDS)) ?? false;
+
+        $task->running_since = $isAnotherRunning ? $task->last_started_at : null;
     }
 
     /**

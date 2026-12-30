@@ -31,7 +31,7 @@ final readonly class TlsCertificateReader implements CertificateReader
         );
 
         if ($connection === false) {
-            throw new CheckFailure('No secure connection could be opened.');
+            throw new CheckFailure(__('No secure connection could be opened.'));
         }
 
         $certificate = stream_context_get_params($connection)['options']['ssl']['peer_certificate'] ?? null;
@@ -39,7 +39,7 @@ final readonly class TlsCertificateReader implements CertificateReader
         $fields = $certificate === null ? false : openssl_x509_parse($certificate);
 
         if ($fields === false || ! isset($fields['validTo_time_t'])) {
-            throw new CheckFailure('The server presented no readable certificate.');
+            throw new CheckFailure(__('The server presented no readable certificate.'));
         }
 
         return CarbonImmutable::createFromTimestampUTC($fields['validTo_time_t']);

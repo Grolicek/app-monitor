@@ -21,7 +21,7 @@ final class UpdateUserProfileInformation implements UpdatesUserProfileInformatio
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'locale' => ['sometimes', Rule::in(['en', 'sk'])],
             'current_password' => [Rule::requiredIf($changesEmail), Rule::excludeIf(! $changesEmail), 'string', 'current_password:web'],
-        ])->validate();
+        ], attributes: ['name' => __('fields.name.self')])->validate();
 
         unset($validated['current_password']);
 

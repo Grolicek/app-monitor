@@ -59,7 +59,11 @@ export function withQuery(path: string, query: Query = {}): string {
 }
 
 async function send(method: Method, url: string, body: unknown, signal?: AbortSignal): Promise<Response> {
-    const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+    const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'Accept-Language': document.documentElement.lang || 'en',
+        'X-Requested-With': 'XMLHttpRequest',
+    };
     const token = readCookie('XSRF-TOKEN');
 
     if (token !== null) {

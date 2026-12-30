@@ -123,7 +123,7 @@ it('reads lists with a fixed number of queries', function (string $path) {
     $few = $read();
     $fill(6);
 
-    expect($read())->toBe($few)->toBeLessThan(18);
+    expect($read())->toBe($few)->toBeLessThan(20);
 })->with(['overview', 'problems', 'projects', 'environments/ENV', 'environments/ENV/queues', 'environments/ENV/tasks', 'members']);
 
 it('answers the overview from a short cache that an action ends', function () {

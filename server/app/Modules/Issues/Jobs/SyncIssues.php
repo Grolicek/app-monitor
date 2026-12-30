@@ -13,9 +13,11 @@ use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Traits\Localizable;
 
 final class SyncIssues implements ShouldBeUnique, ShouldQueue
 {
+    use Localizable;
     use Queueable;
 
     private const int ISSUES_PER_RUN = 100;
@@ -37,12 +39,19 @@ final class SyncIssues implements ShouldBeUnique, ShouldQueue
 
     public function handle(IssueService $issues): void
     {
-        $connection = IssueConnection::query()->where('is_enabled', true)->find($this->connectionId);
+        $connection = IssueConnection::query()
+            ->with('project.workspace')
+            ->whereHas('project')
+            ->where('is_enabled', true)
+            ->find($this->connectionId);
 
-        if ($connection === null) {
-            return;
+        if ($connection !== null) {
+            $this->withLocale($connection->project->workspace->locale, fn () => $this->sync($connection, $issues));
         }
+    }
 
+    private function sync(IssueConnection $connection, IssueService $issues): void
+    {
         $tracker = $issues->tracker($connection);
         $deadline = now()->addSeconds(self::SECONDS_PER_RUN);
 

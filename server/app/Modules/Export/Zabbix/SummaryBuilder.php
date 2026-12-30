@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Export\Zabbix;
 
-use App\Core\Enums\ServiceStatus;
+use App\Core\Status\EnvironmentStatus;
+use App\Core\Status\MutedServices;
 use App\Models\Environment;
 use App\Models\Export;
 use App\Models\Queue;
@@ -19,7 +20,7 @@ final readonly class SummaryBuilder
 
     private const array NO_PROBLEMS = ['warnings' => 0, 'criticals' => 0];
 
-    public function __construct(private SummaryQueries $queries) {}
+    public function __construct(private SummaryQueries $queries, private MutedServices $mutedServices) {}
 
     /**
      * @return array<string, mixed>
@@ -52,6 +53,7 @@ final readonly class SummaryBuilder
     private function environments(Export $export, Collection $environments, Collection $services, array $ids): array
     {
         $problems = $this->queries->openProblems('environment_id', $ids);
+        $mutedServiceIds = $this->mutedServices->ids($ids);
         $servicesByEnvironment = $services->groupBy('environment_id');
         $includesRequests = $this->includes($export, 'includeRequests');
         $requests = $includesRequests ? $this->queries->requests($ids) : [];
@@ -64,10 +66,12 @@ final readonly class SummaryBuilder
                 'name' => $environment->name,
                 'project' => $environment->project->name,
                 'isProduction' => $environment->is_production ? 1 : 0,
-                'status' => StatusNumber::of($this->status(
+                'status' => StatusNumber::of(EnvironmentStatus::of(
                     $environment,
                     $servicesByEnvironment->get($environment->id) ?? new Collection,
-                    $openProblems,
+                    $openProblems['criticals'],
+                    $openProblems['warnings'],
+                    $mutedServiceIds,
                 )),
                 'openWarnings' => $openProblems['warnings'],
                 'openCriticals' => $openProblems['criticals'],
@@ -164,24 +168,5 @@ final readonly class SummaryBuilder
     private function contact(?CarbonImmutable $time): array
     {
         return $time === null ? [] : ['lastContact' => $time->getTimestamp()];
-    }
-
-    /**
-     * @param  Collection<int, Service>  $services
-     * @param  array{warnings: int, criticals: int}  $openProblems
-     */
-    private function status(Environment $environment, Collection $services, array $openProblems): ServiceStatus
-    {
-        $statuses = $services->pluck('status');
-        $hasData = $environment->last_event_at !== null
-            || $statuses->contains(fn (ServiceStatus $status): bool => $status !== ServiceStatus::Unknown);
-
-        return match (true) {
-            $openProblems['criticals'] > 0, $statuses->contains(ServiceStatus::Critical) => ServiceStatus::Critical,
-            $openProblems['warnings'] > 0, $statuses->contains(ServiceStatus::Warning) => ServiceStatus::Warning,
-            $statuses->contains(ServiceStatus::Silent) => ServiceStatus::Silent,
-            $hasData => ServiceStatus::Ok,
-            default => ServiceStatus::Unknown,
-        };
     }
 }

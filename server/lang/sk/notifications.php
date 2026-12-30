@@ -12,7 +12,7 @@ return [
         'escalated' => 'Vyžaduje pozornosť',
         'resolved' => 'Vyriešené',
         'digest' => 'Denný súhrn',
-        'issue_flood' => 'Príliš veľa nových úloh',
+        'issue_flood' => 'Príliš veľa nových issues',
         'test' => 'Skúšobná správa',
     ],
 
@@ -36,12 +36,12 @@ return [
         'summary' => 'Kritické: :critical. Varovania: :warning. Nové od posledného pracovného dňa: :new.',
         'more' => 'Zoznam ukazuje :shown najdôležitejších, ďalšie nájdete v aplikácii: :count.',
         'open_since' => 'otvorené od :time',
-        'note' => '{1} videné raz, otvorené od :time|[2,*] videné :count krát, otvorené od :time',
+        'note' => '{1} videné raz, otvorené od :time|[2,4] videné :count razy, otvorené od :time|[5,*] videné :count ráz, otvorené od :time',
     ],
 
     'issue_flood' => [
-        'title' => 'Nové úlohy pre projekt :project sú pozastavené',
-        'summary' => 'Projekt dosiahol limit nových úloh za hodinu, ktorý je :limit. Ďalšie problémy zostávajú viditeľné v zozname problémov.',
+        'title' => 'Nové issues pre projekt :project sú pozastavené',
+        'summary' => 'Projekt dosiahol limit nových issues za hodinu, ktorý je :limit. Ďalšie problémy zostávajú viditeľné v zozname problémov.',
     ],
 
     'test' => [
@@ -54,8 +54,8 @@ return [
         'environment' => 'Prostredie',
         'service' => 'Služba',
         'started' => 'Začiatok',
-        'occurrences' => 'Výskyt',
-        'occurrences_value' => '{1} raz|[2,*] :count krát',
+        'occurrences' => 'Výskyty',
+        'occurrences_value' => '{1} raz|[2,4] :count razy|[5,*] :count ráz',
         'release' => 'Verzia',
         'error' => 'Chyba',
         'location' => 'Miesto',

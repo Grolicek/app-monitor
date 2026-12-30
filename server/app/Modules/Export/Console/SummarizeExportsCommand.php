@@ -21,6 +21,7 @@ final class SummarizeExportsCommand extends Command
     {
         $hasFailed = false;
         $exports = Export::query()
+            ->with('workspace')
             ->select(['id', 'workspace_id', 'type', 'config'])
             ->where('is_enabled', true)
             ->orderBy('id')
@@ -37,7 +38,7 @@ final class SummarizeExportsCommand extends Command
                 continue;
             }
 
-            if (filled($export->config['pushHost'] ?? null)) {
+            if (filled($export->config['pushHost'] ?? null) && ! $export->workspace->isDemo()) {
                 PushSummary::dispatch($export->id);
             }
         }

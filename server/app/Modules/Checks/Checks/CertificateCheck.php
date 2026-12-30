@@ -51,12 +51,12 @@ final readonly class CertificateCheck implements Check, DescribesFields
         $date = $expiresAt->format('Y-m-d');
 
         if ($expiresAt->isPast()) {
-            return new CheckResult(ServiceStatus::Critical, "The certificate expired on {$date}.", $duration, ['daysLeft' => $daysLeft]);
+            return new CheckResult(ServiceStatus::Critical, __('The certificate expired on :date.', ['date' => $date]), $duration, ['daysLeft' => $daysLeft]);
         }
 
         return new CheckResult(
             $this->status($daysLeft, $config['limits'] ?? []),
-            "The certificate is valid until {$date}, {$daysLeft} days left.",
+            __('The certificate is valid until :date, days left: :days.', ['date' => $date, 'days' => $daysLeft]),
             $duration,
             ['daysLeft' => $daysLeft],
         );

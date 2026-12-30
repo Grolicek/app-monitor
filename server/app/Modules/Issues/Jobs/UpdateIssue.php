@@ -12,9 +12,11 @@ use App\Modules\Issues\IssueException;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Traits\Localizable;
 
 final class UpdateIssue implements ShouldBeUnique, ShouldQueue
 {
+    use Localizable;
     use Queueable;
 
     public int $tries = 3;
@@ -43,14 +45,17 @@ final class UpdateIssue implements ShouldBeUnique, ShouldQueue
 
     public function handle(AutomaticIssues $issues): void
     {
-        $problem = Problem::query()->with('environment.project.issueConnection')->find($this->problemId);
+        $problem = Problem::query()->with(['environment.project.issueConnection', 'environment.project.workspace'])->find($this->problemId);
 
-        if ($problem === null) {
+        if ($problem?->environment === null) {
             return;
         }
 
         try {
-            $issues->apply($problem, $this->change);
+            $this->withLocale(
+                $problem->environment->project->workspace->locale,
+                fn () => $issues->apply($problem, $this->change),
+            );
         } catch (IssueException $exception) {
             IssueConnection::query()
                 ->where('project_id', $problem->environment->project_id)

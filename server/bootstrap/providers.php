@@ -10,12 +10,14 @@ use App\Modules\Export\ExportServiceProvider;
 use App\Modules\Ingest\IngestServiceProvider;
 use App\Modules\Issues\IssuesServiceProvider;
 use App\Modules\Problems\ProblemsServiceProvider;
+use App\Modules\SelfCheck\SelfCheckServiceProvider;
 use App\Providers\AppServiceProvider;
 
 return [
     CoreServiceProvider::class,
     AppServiceProvider::class,
     AccountServiceProvider::class,
+    SelfCheckServiceProvider::class,
     IngestServiceProvider::class,
     ProblemsServiceProvider::class,
     ChecksServiceProvider::class,

@@ -75,6 +75,29 @@ export default {
         offline: 'This device is offline.',
         text: 'You see the state from {time}. It updates once the connection returns.',
     },
+    health: {
+        label: 'State of the monitor itself',
+        scheduler: {
+            title: 'The scheduler is not running.',
+            text: 'Nothing is evaluated and no notification is sent. It has not run yet.',
+            since: 'Nothing is evaluated and no notification is sent. It last ran on {time}.',
+        },
+        queue: {
+            title: 'The queue does not move.',
+            text: 'Notifications arrive late or not at all. Check that a worker is running.',
+            since: 'A job has been waiting since {time}, so notifications arrive late or not at all. Check that a worker is running.',
+        },
+        debug: {
+            title: 'Debug mode is on.',
+            text: 'An error can show secrets to every visitor. Set APP_DEBUG to false and restart the monitor.',
+            since: 'An error can show secrets to every visitor. Set APP_DEBUG to false and restart the monitor.',
+        },
+        channel: {
+            title: 'Nobody is notified yet.',
+            text: 'Add a channel so that a critical problem reaches someone.',
+            since: 'Add a channel so that a critical problem reaches someone.',
+        },
+    },
     error: {
         home: 'Go to the overview',
         missing: {
@@ -471,6 +494,7 @@ export default {
         duration: 'Took',
         next: 'Next run',
         neverRan: 'Has not run yet',
+        running: 'Running since {time}',
         failedTimes: 'Failed {n} time in a row | Failed {n} times in a row',
         none: 'No scheduled tasks reported',
         noneText: 'The Laravel extension sends the list of tasks once a day and after every deploy.',

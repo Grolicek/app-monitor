@@ -34,13 +34,17 @@ final readonly class FixService
         $connection = $this->configuredConnection($problem);
 
         if ($connection === null) {
-            throw new IssueException('This project has no job that proposes fixes.');
+            throw new IssueException(__('This project has no job that proposes fixes.'));
+        }
+
+        if ($problem->environment->project->workspace->isDemo()) {
+            throw new IssueException(__('The demo workspace sends nothing.'));
         }
 
         $requestKey = "issues:fix:{$problem->id}";
 
         if (! Cache::add($requestKey, true, now()->addMinutes(self::MINUTES_BETWEEN_REQUESTS))) {
-            throw new IssueException('A fix was requested a moment ago. Try again in a few minutes.');
+            throw new IssueException(__('A fix was requested a moment ago. Try again in a few minutes.'));
         }
 
         try {

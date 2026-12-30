@@ -33,7 +33,7 @@ final readonly class TrackerClient
         try {
             $client = $this->safeAddress->client($url);
         } catch (InvalidArgumentException) {
-            throw new IssueException('The address of the tracker is not allowed.');
+            throw new IssueException(__('The address of the tracker is not allowed.'));
         }
 
         try {
@@ -46,7 +46,7 @@ final readonly class TrackerClient
                 ->sink(BoundedSink::open(self::MAXIMUM_ANSWER_BYTES))
                 ->send($method, $url, $body === [] ? [] : ['json' => $body]);
         } catch (ConnectionException) {
-            throw new IssueException('The tracker could not be reached.');
+            throw new IssueException(__('The tracker could not be reached.'));
         }
 
         if ($response->successful() || in_array($response->status(), $acceptedFailures, true)) {
@@ -59,13 +59,13 @@ final readonly class TrackerClient
     private function reason(int $status): string
     {
         return match (true) {
-            $status >= 300 && $status < 400 => 'The address of the tracker redirects. Enter the final address.',
-            $status === 401 => 'The tracker refused the token.',
-            $status === 403 => 'The token is not allowed to do this, or the tracker limits its requests.',
-            $status === 404 => 'The tracker does not know this project, or the token cannot see it.',
-            $status === 410 => 'Issues are turned off in this project, or the issue was deleted.',
-            $status === 429 => 'The tracker received too many requests. Try again later.',
-            default => "The tracker answered with status {$status}.",
+            $status >= 300 && $status < 400 => __('The address of the tracker redirects. Enter the final address.'),
+            $status === 401 => __('The tracker refused the token.'),
+            $status === 403 => __('The token is not allowed to do this, or the tracker limits its requests.'),
+            $status === 404 => __('The tracker does not know this project, or the token cannot see it.'),
+            $status === 410 => __('Issues are turned off in this project, or the issue was deleted.'),
+            $status === 429 => __('The tracker received too many requests. Try again later.'),
+            default => __('The tracker answered with status :status.', ['status' => $status]),
         };
     }
 }

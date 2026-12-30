@@ -43,6 +43,9 @@ final class MessageBuilder
                 'service' => $problem->service?->name,
             ],
             locale: $workspace->locale,
+            kind: $problem->kind,
+            state: $problem->state,
+            occurrences: $problem->occurrences,
         );
     }
 

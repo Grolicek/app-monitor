@@ -15,6 +15,7 @@ A `Source` turns a delivery into `IncomingEvent` objects. The `EventStore` saves
 | `app/Modules/Issues` | Issue trackers, issue rules and fix runners |
 | `app/Modules/Export` | Exporters |
 | `app/Modules/Account` | Sign in, setup, members, workspace access |
+| `app/Modules/SelfCheck` | Health addresses, findings about the monitor itself, outside heartbeat |
 | `app/Http/Api` | Reading and settings endpoints of `docs/api.md` |
 
 Each module has one service provider, its routes in a `routes.php` beside it and its schedule in that provider. Modules talk through `app/Core` contracts and the domain events in `app/Core/Events` only.

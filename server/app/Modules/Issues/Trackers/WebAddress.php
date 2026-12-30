@@ -11,7 +11,7 @@ final class WebAddress
     public static function from(mixed $value): string
     {
         if (! is_string($value) || preg_match('#^https?://[^\s"\'<>()]+$#i', $value) !== 1) {
-            throw new IssueException('The tracker answered without a usable address.');
+            throw new IssueException(__('The tracker answered without a usable address.'));
         }
 
         return $value;

@@ -53,7 +53,9 @@ final readonly class NotificationPlanner
 
     public function planRecovery(Problem $problem): void
     {
-        if ($problem->alerted_at === null || $problem->state !== ProblemState::Resolved) {
+        $hasNothingToEnd = $problem->alerted_at === null || $problem->state !== ProblemState::Resolved;
+
+        if ($hasNothingToEnd || $problem->environment->project->workspace->isDemo()) {
             return;
         }
 

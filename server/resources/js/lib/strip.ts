@@ -1,5 +1,6 @@
 export const HOURS_ON_STRIP = 24;
 const HOUR_MS = 3_600_000;
+const QUARTERS_ON_STRIP = HOURS_ON_STRIP * 4;
 
 export interface NightBand {
     from: number;
@@ -13,10 +14,7 @@ export interface HourTick {
 }
 
 export function stripStart(now: Date): Date {
-    const start = new Date(now);
-    start.setMinutes(0, 0, 0);
-
-    return new Date(start.getTime() - (HOURS_ON_STRIP - 1) * HOUR_MS);
+    return new Date((Math.floor(now.getTime() / HOUR_MS) - (HOURS_ON_STRIP - 1)) * HOUR_MS);
 }
 
 export function slotStart(start: Date, index: number): Date {
@@ -29,6 +27,10 @@ export function positionOf(start: Date, moment: string | Date): number | null {
     return share < 0 || share > 1 ? null : share;
 }
 
+function quarterStart(start: Date, index: number): Date {
+    return new Date(start.getTime() + (index * HOUR_MS) / 4);
+}
+
 function isNight(date: Date): boolean {
     const hour = date.getHours();
 
@@ -38,8 +40,8 @@ function isNight(date: Date): boolean {
 export function nightBands(start: Date): NightBand[] {
     const bands: NightBand[] = [];
 
-    for (let index = 0; index < HOURS_ON_STRIP; index++) {
-        if (!isNight(slotStart(start, index))) {
+    for (let index = 0; index < QUARTERS_ON_STRIP; index++) {
+        if (!isNight(quarterStart(start, index))) {
             continue;
         }
 
@@ -52,17 +54,19 @@ export function nightBands(start: Date): NightBand[] {
         }
     }
 
-    return bands.map((band) => ({ from: band.from / HOURS_ON_STRIP, to: band.to / HOURS_ON_STRIP }));
+    return bands.map((band) => ({ from: band.from / QUARTERS_ON_STRIP, to: band.to / QUARTERS_ON_STRIP }));
 }
 
 export function hourTicks(start: Date, everyHours: number): HourTick[] {
     const ticks: HourTick[] = [];
 
-    for (let index = 0; index < HOURS_ON_STRIP; index++) {
-        const startsAt = slotStart(start, index);
+    for (let index = 0; index < QUARTERS_ON_STRIP; index++) {
+        const startsAt = quarterStart(start, index);
+        const hour = startsAt.getHours();
+        const isRepeated = ticks.at(-1)?.startsAt.getHours() === hour;
 
-        if (startsAt.getHours() % everyHours === 0) {
-            ticks.push({ position: index / HOURS_ON_STRIP, startsAt, isMidnight: startsAt.getHours() === 0 });
+        if (startsAt.getMinutes() === 0 && hour % everyHours === 0 && !isRepeated) {
+            ticks.push({ position: index / QUARTERS_ON_STRIP, startsAt, isMidnight: hour === 0 });
         }
     }
 

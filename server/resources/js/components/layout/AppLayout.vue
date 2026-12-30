@@ -11,6 +11,7 @@ import { forgetUser, homeWorkspace, useSession } from '@/composables/useSession'
 import { useText } from '@/i18n';
 import { waitingCounts } from '@/lib/verdict';
 import BrandMark from './BrandMark.vue';
+import HealthNotice from './HealthNotice.vue';
 import StaleBanner from './StaleBanner.vue';
 
 const CommandPalette = defineAsyncComponent(() => import('./CommandPalette.vue'));
@@ -187,6 +188,7 @@ useHotkeys({ '?': openHelp });
             </div>
         </header>
         <StaleBanner />
+        <HealthNotice />
         <main id="content" ref="main" tabindex="-1" class="flex-1 outline-none"><RouterView /></main>
         <nav
             v-if="workspace"

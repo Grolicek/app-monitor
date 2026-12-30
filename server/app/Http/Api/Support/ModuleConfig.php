@@ -74,7 +74,7 @@ final readonly class ModuleConfig
             }
         }
 
-        $validator = Validator::make($input, $rules);
+        $validator = Validator::make($input, $rules, attributes: __('fields.module'));
 
         if ($validator->fails()) {
             throw ValidationException::withMessages(Arr::prependKeysWith($validator->errors()->toArray(), 'config.'));

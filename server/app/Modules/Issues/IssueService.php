@@ -42,6 +42,12 @@ final readonly class IssueService
                 return $existing;
             }
 
+            $problem->loadMissing('environment.project.workspace');
+
+            if ($problem->environment->project->workspace->isDemo()) {
+                throw new IssueException(__('The demo workspace sends nothing.'));
+            }
+
             $connection = $this->connectionOf($problem);
 
             try {
@@ -96,7 +102,7 @@ final readonly class IssueService
             ->where('is_enabled', true)
             ->first();
 
-        return $connection ?? throw new IssueException('This project has no active issue connection.');
+        return $connection ?? throw new IssueException(__('This project has no active issue connection.'));
     }
 
     private function recordFailure(Problem $problem, IssueConnection $connection, IssueException $exception): void
@@ -127,7 +133,7 @@ final readonly class IssueService
         try {
             return Cache::lock("issues:problem:{$problem->id}", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, $callback);
         } catch (LockTimeoutException) {
-            throw new IssueException('An issue is being created for this problem. Try again in a moment.');
+            throw new IssueException(__('An issue is being created for this problem. Try again in a moment.'));
         }
     }
 }

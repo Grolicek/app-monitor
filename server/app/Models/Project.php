@@ -10,13 +10,26 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Project extends Model
 {
     /** @use HasFactory<ProjectFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $guarded = [];
+
+    /**
+     * The database deletes environments only together with the row, so a hidden project hides them itself.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Project $project): void {
+            if (! $project->isForceDeleting()) {
+                $project->environments()->get()->each(fn (Environment $environment) => $environment->delete());
+            }
+        });
+    }
 
     /** @return BelongsTo<Workspace, $this> */
     public function workspace(): BelongsTo

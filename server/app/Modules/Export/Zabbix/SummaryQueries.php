@@ -73,7 +73,7 @@ final class SummaryQueries
     {
         $rows = DB::table('problems')
             ->whereIn('environment_id', $environmentIds)
-            ->whereNot('state', ProblemState::Resolved->value)
+            ->whereIn('state', ProblemState::unresolved())
             ->whereNull('parent_id')
             ->whereNotNull($column)
             ->groupBy($column)

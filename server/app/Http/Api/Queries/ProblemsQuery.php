@@ -48,8 +48,7 @@ final class ProblemsQuery
     {
         $query = $this->listed($workspace)
             ->whereNull('parent_id')
-            ->whereNot('state', ProblemState::Resolved)
-            ->orderByRaw('state = ?', [ProblemState::Muted->value])
+            ->whereIn('state', ProblemState::unresolved())
             ->orderBy('severity')
             ->orderByRaw('state = ?', [ProblemState::Acknowledged->value])
             ->orderByDesc('last_seen_at')
@@ -63,7 +62,7 @@ final class ProblemsQuery
     {
         $row = $this->ofWorkspace($workspace)
             ->whereNull('parent_id')
-            ->whereNot('state', ProblemState::Resolved)
+            ->whereIn('state', ProblemState::unresolved())
             ->toBase()
             ->selectRaw('count(*) as unresolved')
             ->selectRaw('count(*) filter (where severity = ?) as critical', [Severity::Critical->value])
@@ -112,7 +111,7 @@ final class ProblemsQuery
         $state = $filters['state'] ?? 'unresolved';
 
         if ($state === 'unresolved') {
-            $query->whereNot('state', ProblemState::Resolved);
+            $query->whereIn('state', ProblemState::unresolved());
         } elseif ($state !== 'all') {
             $query->where('state', $state);
         }

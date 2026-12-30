@@ -43,10 +43,10 @@ final readonly class MailChannel implements Channel, DescribesFields
             $code = $exception->getCode();
 
             throw new DeliveryFailed($code > 0
-                ? "The mail server refused the message with code {$code}."
-                : 'The mail server could not be reached.');
+                ? __('The mail server refused the message with code :code.', ['code' => $code])
+                : __('The mail server could not be reached.'));
         } catch (MimeException) {
-            throw new DeliveryFailed('The list of recipients holds an invalid address.');
+            throw new DeliveryFailed(__('The list of recipients holds an invalid address.'));
         }
     }
 }

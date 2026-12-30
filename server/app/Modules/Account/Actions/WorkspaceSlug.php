@@ -10,8 +10,8 @@ use Illuminate\Support\Str;
 final class WorkspaceSlug
 {
     private const array RESERVED = [
-        'account', 'api', 'auth', 'build', 'export', 'forgot-password', 'invitations', 'login', 'logout',
-        'profile', 'reset-password', 'setup', 'status', 'two-factor-challenge',
+        'account', 'api', 'auth', 'build', 'export', 'forgot-password', 'healthz', 'invitations', 'login', 'logout',
+        'profile', 'readyz', 'reset-password', 'setup', 'status', 'two-factor-challenge',
         'unreachable', 'up', 'user',
     ];
 

@@ -20,7 +20,7 @@ Route::post('api/agent-auth', AgentAuthController::class)
     ->middleware([AuthenticateMachine::class, LimitMachineRequests::class.':sign-in']);
 
 Route::post('api/ingest/nightwatch', NightwatchController::class)
-    ->middleware([AuthenticateMachine::class.':session', LimitMachineRequests::class, DecodeBody::class, RememberContact::class]);
+    ->middleware([AuthenticateMachine::class.':session', LimitMachineRequests::class, DecodeBody::class.':'.DecodeBody::BATCH, RememberContact::class]);
 
 Route::middleware([AuthenticateMachine::class, LimitMachineRequests::class, DecodeBody::class, RememberContact::class])->group(function (): void {
     Route::post('api/deployments', DeploymentController::class);

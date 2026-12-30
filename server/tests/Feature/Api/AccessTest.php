@@ -106,7 +106,7 @@ it('lets every role do only its part', function () {
     }
 
     foreach ($statuses['viewer'] as $route => $status) {
-        $isReading = str_starts_with($route, 'GET') && preg_match('#/(channels|exports|issue-connection)$#', $route) !== 1;
+        $isReading = str_starts_with($route, 'GET') && preg_match('#/(channels|exports|health|issue-connection)$#', $route) !== 1;
         expect($status)->toBe($isReading ? 200 : 403, "viewer {$route}");
     }
 

@@ -6,9 +6,10 @@ namespace App\Http\Api\Queries;
 
 use App\Core\Enums\EventType;
 use App\Core\Enums\ProblemState;
-use App\Core\Enums\ServiceStatus;
 use App\Core\Enums\Severity;
 use App\Core\Metrics\Histogram;
+use App\Core\Status\EnvironmentStatus;
+use App\Core\Status\MutedServices;
 use App\Http\Api\Resources\PlaceResource;
 use App\Http\Api\Support\Format;
 use App\Models\Environment;
@@ -20,11 +21,13 @@ use Illuminate\Support\Facades\DB;
 /**
  * Builds the summary of many environments with a fixed number of queries.
  */
-final class EnvironmentSummaries
+final readonly class EnvironmentSummaries
 {
     private const int ACTIVITY_HOURS = 24;
 
     private const int RATE_MINUTES = 60;
+
+    public function __construct(private MutedServices $mutedServices) {}
 
     /**
      * @param  Collection<int, Environment>  $environments  Each with its project loaded.
@@ -35,7 +38,9 @@ final class EnvironmentSummaries
         $ids = $environments->pluck('id')->all();
         $services = $this->services($ids);
         $problems = $this->problems($ids);
-        $activity = $this->activity($ids);
+        $mutedServiceIds = $this->mutedServices->ids($ids);
+        $firstHour = CarbonImmutable::now()->startOfHour()->subHours(self::ACTIVITY_HOURS - 1);
+        $activity = $this->activity($ids, $firstHour);
         $requests = $this->requests($ids);
 
         return array_values($environments->map(fn (Environment $environment): array => $this->summary(
@@ -44,6 +49,8 @@ final class EnvironmentSummaries
             $problems[$environment->id] ?? ['critical' => 0, 'warning' => 0],
             $activity[$environment->id] ?? [],
             $requests[$environment->id] ?? null,
+            $mutedServiceIds,
+            $firstHour,
         ))->all());
     }
 
@@ -52,16 +59,24 @@ final class EnvironmentSummaries
      * @param  array{critical: int, warning: int}  $problems
      * @param  array<int, array{count: int, failures: int}>  $activity
      * @param  array{count: int, failures: int, p95: float|null}|null  $requests
+     * @param  list<int>  $mutedServiceIds
      * @return array<string, mixed>
      */
-    private function summary(Environment $environment, Collection $services, array $problems, array $activity, ?array $requests): array
-    {
+    private function summary(
+        Environment $environment,
+        Collection $services,
+        array $problems,
+        array $activity,
+        ?array $requests,
+        array $mutedServiceIds,
+        CarbonImmutable $firstHour,
+    ): array {
         $slots = range(0, self::ACTIVITY_HOURS - 1);
         $hasRequests = $requests !== null && $requests['count'] > 0;
 
         return [
             ...PlaceResource::of($environment),
-            'status' => $this->status($environment, $services, $problems)->value,
+            'status' => EnvironmentStatus::of($environment, $services, $problems['critical'], $problems['warning'], $mutedServiceIds)->value,
             'lastEventAt' => Format::time($environment->last_event_at),
             'release' => $environment->current_release,
             'openProblems' => $problems,
@@ -70,31 +85,13 @@ final class EnvironmentSummaries
                 'name' => $service->name,
                 'status' => $service->status->value,
             ])->all()),
+            'activityStartsAt' => Format::time($firstHour),
             'activity' => array_map(fn (int $slot): int => $activity[$slot]['count'] ?? 0, $slots),
             'failures' => array_map(fn (int $slot): int => $activity[$slot]['failures'] ?? 0, $slots),
             'requestsPerMinute' => $hasRequests ? round($requests['count'] / self::RATE_MINUTES, 2) : null,
             'errorPercent' => $hasRequests ? round(100 * $requests['failures'] / $requests['count'], 2) : null,
             'p95' => $hasRequests ? $requests['p95'] : null,
         ];
-    }
-
-    /**
-     * @param  Collection<int, Service>  $services
-     * @param  array{critical: int, warning: int}  $problems
-     */
-    private function status(Environment $environment, Collection $services, array $problems): ServiceStatus
-    {
-        $statuses = $services->pluck('status');
-        $hasData = $environment->last_event_at !== null
-            || $statuses->contains(fn (ServiceStatus $status): bool => $status !== ServiceStatus::Unknown);
-
-        return match (true) {
-            $problems['critical'] > 0, $statuses->contains(ServiceStatus::Critical) => ServiceStatus::Critical,
-            $problems['warning'] > 0, $statuses->contains(ServiceStatus::Warning) => ServiceStatus::Warning,
-            $statuses->contains(ServiceStatus::Silent) => ServiceStatus::Silent,
-            $hasData => ServiceStatus::Ok,
-            default => ServiceStatus::Unknown,
-        };
     }
 
     /**
@@ -119,7 +116,7 @@ final class EnvironmentSummaries
     {
         $rows = DB::table('problems')
             ->whereIn('environment_id', $ids)
-            ->whereNot('state', ProblemState::Resolved->value)
+            ->whereIn('state', ProblemState::unresolved())
             ->whereNull('parent_id')
             ->groupBy('environment_id')
             ->select('environment_id')
@@ -139,9 +136,8 @@ final class EnvironmentSummaries
      * @param  list<int>  $ids
      * @return array<int, array<int, array{count: int, failures: int}>>
      */
-    private function activity(array $ids): array
+    private function activity(array $ids, CarbonImmutable $firstHour): array
     {
-        $firstHour = CarbonImmutable::now()->startOfHour()->subHours(self::ACTIVITY_HOURS - 1);
         $rows = DB::table('metric_buckets')
             ->whereIn('environment_id', $ids)
             ->where('resolution', 'hour')

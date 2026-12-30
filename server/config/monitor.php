@@ -40,6 +40,12 @@ return [
         'certificate_critical_days' => 7,
     ],
 
+    'health' => [
+        'token' => env('MONITOR_HEALTH_TOKEN'),
+    ],
+
+    'watchdog_url' => env('MONITOR_WATCHDOG_URL'),
+
     'network' => [
         'allow_private' => (bool) env('MONITOR_ALLOW_PRIVATE_NETWORKS', true),
     ],

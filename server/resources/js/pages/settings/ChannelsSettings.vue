@@ -50,7 +50,7 @@ async function save(record: ModuleRecord): Promise<void> {
         await api.value.updateChannel(edited.value.id, body);
     }
 
-    await refresh('channels');
+    await refresh('channels', 'health');
     succeed(t(edited.value === null ? 'channel.created' : 'channel.saved'));
     isEditing.value = false;
 }
@@ -58,7 +58,7 @@ async function save(record: ModuleRecord): Promise<void> {
 async function remove(): Promise<void> {
     if (edited.value !== null) {
         await api.value.deleteChannel(edited.value.id);
-        await refresh('channels');
+        await refresh('channels', 'health');
         succeed(t('channel.deleted'));
     }
 }
@@ -86,7 +86,7 @@ async function test(channel: Channel): Promise<void> {
         };
     } finally {
         testing.value = null;
-        await refresh('channels');
+        await refresh('channels', 'health');
     }
 }
 

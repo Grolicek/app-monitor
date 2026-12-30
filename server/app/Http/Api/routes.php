@@ -6,6 +6,7 @@ use App\Http\Api\Controllers\ChannelController;
 use App\Http\Api\Controllers\CheckController;
 use App\Http\Api\Controllers\EnvironmentController;
 use App\Http\Api\Controllers\ExportController;
+use App\Http\Api\Controllers\HealthController;
 use App\Http\Api\Controllers\IssueConnectionController;
 use App\Http\Api\Controllers\MemberController;
 use App\Http\Api\Controllers\MetricController;
@@ -49,6 +50,8 @@ Route::middleware('role:member')->prefix('problems/{problem}')->group(function (
 });
 
 Route::middleware('role:owner')->group(function (): void {
+    Route::get('health', HealthController::class);
+
     Route::post('projects', [ProjectController::class, 'store']);
     Route::patch('projects/{project}', [ProjectController::class, 'update']);
     Route::delete('projects/{project}', [ProjectController::class, 'destroy']);

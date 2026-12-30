@@ -79,6 +79,29 @@ const sk: Translated<typeof en> = {
         offline: 'Toto zariadenie je bez pripojenia.',
         text: 'Vidíte stav z {time}. Obnoví sa, len čo sa spojenie vráti.',
     },
+    health: {
+        label: 'Stav samotného monitora',
+        scheduler: {
+            title: 'Plánovač nebeží.',
+            text: 'Nič sa nevyhodnocuje a žiadne upozornenie sa neposiela. Zatiaľ nebežal ani raz.',
+            since: 'Nič sa nevyhodnocuje a žiadne upozornenie sa neposiela. Naposledy bežal {time}.',
+        },
+        queue: {
+            title: 'Front sa nehýbe.',
+            text: 'Upozornenia prídu neskoro alebo vôbec. Skontrolujte, či beží worker.',
+            since: 'Úloha čaká od {time}, preto upozornenia prídu neskoro alebo vôbec. Skontrolujte, či beží worker.',
+        },
+        debug: {
+            title: 'Ladiaci režim je zapnutý.',
+            text: 'Chyba môže každému návštevníkovi ukázať tajné údaje. Nastavte APP_DEBUG na false a reštartujte monitor.',
+            since: 'Chyba môže každému návštevníkovi ukázať tajné údaje. Nastavte APP_DEBUG na false a reštartujte monitor.',
+        },
+        channel: {
+            title: 'Zatiaľ sa nikto nič nedozvie.',
+            text: 'Pridajte kanál, aby sa kritický problém k niekomu dostal.',
+            since: 'Pridajte kanál, aby sa kritický problém k niekomu dostal.',
+        },
+    },
     error: {
         home: 'Prejsť na prehľad',
         missing: { title: 'Táto stránka neexistuje', text: 'Možno bola zmazaná alebo k nej nemáte prístup.' },
@@ -466,6 +489,7 @@ const sk: Translated<typeof en> = {
         duration: 'Trvanie',
         next: 'Ďalší beh',
         neverRan: 'Ešte nebežala',
+        running: 'Beží od {time}',
         failedTimes: 'Zlyhala raz | Zlyhala {n} razy po sebe | Zlyhala {n} ráz po sebe',
         none: 'Žiadne plánované úlohy',
         noneText: 'Rozšírenie pre Laravel posiela zoznam úloh raz denne a po každom nasadení.',

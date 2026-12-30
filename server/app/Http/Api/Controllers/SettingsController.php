@@ -28,7 +28,7 @@ final readonly class SettingsController
             'locale' => ['sometimes', 'required', Rule::in(['en', 'sk'])],
             'timezone' => ['sometimes', 'required', 'timezone:all'],
             'digestTime' => ['sometimes', 'required', 'date_format:H:i'],
-        ]);
+        ], attributes: ['name' => __('fields.name.workspace')]);
         $settings = $workspace->settings ?? [];
 
         if (isset($input['digestTime'])) {

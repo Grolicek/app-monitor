@@ -15,6 +15,10 @@ const { id } = useEnvironment();
 const tasks = usePolling({ key: () => ['tasks', id.value], load: (api, signal) => api.tasks(id.value, signal) });
 
 function resultOf(task: ScheduledTask): string {
+    if (task.runningSince !== null) {
+        return t('schedule.running', { time: format.value.moment(task.runningSince) });
+    }
+
     if (task.consecutiveFailures > 1) {
         return counted('schedule.failedTimes', task.consecutiveFailures);
     }
@@ -63,7 +67,11 @@ function resultOf(task: ScheduledTask): string {
                             </td>
                             <td
                                 :data-label="t('schedule.result')"
-                                :class="task.consecutiveFailures > 0 ? 'font-semibold text-critical' : undefined"
+                                :class="
+                                    task.consecutiveFailures > 0 && task.runningSince === null
+                                        ? 'font-semibold text-critical'
+                                        : undefined
+                                "
                             >
                                 {{ resultOf(task) }}
                             </td>

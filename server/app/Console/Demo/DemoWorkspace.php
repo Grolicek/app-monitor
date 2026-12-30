@@ -29,8 +29,6 @@ final class DemoWorkspace
 
     public const string OWNER_EMAIL = 'demo@example.com';
 
-    private const string MARK = 'isDemo';
-
     private const int PRODUCTION_TRACES = 420;
 
     private const int STAGING_TRACES = 60;
@@ -51,7 +49,7 @@ final class DemoWorkspace
             $this->removePrevious();
             $now = CarbonImmutable::now()->startOfSecond();
             $workspace = Workspace::query()->create([
-                'name' => 'Demo', 'slug' => self::SLUG, 'settings' => [self::MARK => true, 'digestTime' => '08:00'],
+                'name' => 'Demo', 'slug' => self::SLUG, 'settings' => [Workspace::DEMO_MARK => true, 'digestTime' => '08:00'],
             ]);
             $owner = $this->person($workspace, 'Dana Novak', self::OWNER_EMAIL, MemberRole::Owner, $password);
             $colleague = $this->person($workspace, 'Marek Horvath', 'marek@example.com', MemberRole::Member, Str::random(40));
@@ -91,7 +89,7 @@ final class DemoWorkspace
             return;
         }
 
-        if (($previous->settings[self::MARK] ?? false) !== true) {
+        if (! $previous->isDemo()) {
             throw new RuntimeException('A workspace with the address demo exists and was not created by this command.');
         }
 

@@ -20,6 +20,10 @@ final readonly class ChannelTester
      */
     public function send(Channel $channel): void
     {
+        if ($channel->workspace->isDemo()) {
+            throw new DeliveryFailed(__('The demo workspace sends nothing.'));
+        }
+
         $message = $this->messages->test($channel);
 
         try {

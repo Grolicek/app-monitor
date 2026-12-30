@@ -15,14 +15,17 @@ use App\Models\NotificationDelivery;
 use App\Models\Problem;
 use App\Modules\Problems\Channels\DeliveryFailed;
 use App\Modules\Problems\Recording\ProblemTransitions;
+use Closure;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Traits\Localizable;
 use InvalidArgumentException;
 use Throwable;
 
 final class DeliverNotification implements ShouldQueue
 {
+    use Localizable;
     use Queueable;
 
     private const array OPENING_REASONS = [
@@ -64,13 +67,12 @@ final class DeliverNotification implements ShouldQueue
 
         $delivery->update(['status' => DeliveryStatus::Sending]);
 
-        try {
-            $this->send($delivery, $modules, $messages);
-        } catch (Throwable $exception) {
-            $error = $exception instanceof DeliveryFailed
-                ? $exception->getMessage()
-                : 'The channel failed with '.class_basename($exception).'.';
+        $error = $this->withLocale(
+            $delivery->channel->workspace->locale,
+            fn (): ?string => $this->errorOf(fn () => $this->send($delivery, $modules, $messages)),
+        );
 
+        if ($error !== null) {
             $delivery->update(['status' => DeliveryStatus::Pending, 'error' => $error]);
             $delivery->channel->update(['last_error' => $error]);
 
@@ -80,6 +82,22 @@ final class DeliverNotification implements ShouldQueue
         $delivery->update(['status' => DeliveryStatus::Delivered, 'delivered_at' => now(), 'error' => null]);
         $delivery->channel->update(['last_delivered_at' => now(), 'last_error' => null]);
         $this->note($delivery, $transitions, ProblemActivityType::Notified);
+    }
+
+    /**
+     * @param  Closure(): void  $send
+     */
+    private function errorOf(Closure $send): ?string
+    {
+        try {
+            $send();
+        } catch (DeliveryFailed $exception) {
+            return $exception->getMessage();
+        } catch (Throwable $exception) {
+            return __('The channel failed with :reason.', ['reason' => class_basename($exception)]);
+        }
+
+        return null;
     }
 
     public function failed(): void
@@ -97,7 +115,7 @@ final class DeliverNotification implements ShouldQueue
     private function delivery(): ?NotificationDelivery
     {
         return NotificationDelivery::query()
-            ->with(['channel', 'problem.environment.project.workspace', 'problem.service'])
+            ->with(['channel.workspace', 'problem.environment.project.workspace', 'problem.service'])
             ->where('dedupe_key', $this->dedupeKey)
             ->first();
     }
@@ -107,7 +125,7 @@ final class DeliverNotification implements ShouldQueue
         try {
             $channel = $modules->get(ChannelContract::class, $delivery->channel->type);
         } catch (InvalidArgumentException) {
-            throw new DeliveryFailed('The type of this channel is not installed.');
+            throw new DeliveryFailed(__('The type of this channel is not installed.'));
         }
 
         $channel->send($delivery->channel->config, $this->message($delivery, $messages));
@@ -119,18 +137,22 @@ final class DeliverNotification implements ShouldQueue
             return $messages->forProblem($delivery->problem, $delivery->reason);
         }
 
-        return MessageCodec::decode($delivery->message ?? throw new DeliveryFailed('The message is missing.'));
+        return MessageCodec::decode($delivery->message ?? throw new DeliveryFailed(__('The message is missing.')));
     }
 
     private function isStillWanted(NotificationDelivery $delivery): bool
     {
+        if ($delivery->channel->workspace->isDemo()) {
+            return false;
+        }
+
         $problem = $delivery->problem;
 
         if ($problem === null) {
             return $delivery->message !== null;
         }
 
-        if ($problem->episode !== $delivery->episode) {
+        if ($problem->environment === null || $problem->episode !== $delivery->episode) {
             return false;
         }
 

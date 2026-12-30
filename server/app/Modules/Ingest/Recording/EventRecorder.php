@@ -12,7 +12,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Stores the events of one delivery and updates the tasks and releases they speak about.
+ * Stores the events of one delivery and updates the tasks and releases they speak about. The start of a task changes
+ * only the task, because its end arrives as the event.
  */
 final readonly class EventRecorder
 {
@@ -39,10 +40,12 @@ final readonly class EventRecorder
                 continue;
             }
 
-            $kept[] = $event;
-
             if ($event->type === EventType::ScheduledTask) {
                 $taskRuns[] = $event;
+            }
+
+            if (! TaskRunRecorder::isStart($event)) {
+                $kept[] = $event;
             }
 
             if ($event->release !== null && ($versions[$event->release] ?? $event->occurredAt) >= $event->occurredAt) {
@@ -50,14 +53,15 @@ final readonly class EventRecorder
             }
         }
 
-        if ($kept === []) {
+        if ($kept === [] && $taskRuns === []) {
             return 0;
         }
 
         $stored = DB::transaction(function () use ($environment, $kept, $taskRuns): int {
             $this->taskRuns->record($environment, $taskRuns);
+            $starts = array_filter($taskRuns, TaskRunRecorder::isStart(...));
 
-            return $this->store->append($environment, $kept);
+            return $this->store->append($environment, $kept) + count($starts);
         }, self::DEADLOCK_ATTEMPTS);
 
         asort($versions);

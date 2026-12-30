@@ -12,6 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 final readonly class DecodeBody
 {
+    public const string BATCH = 'batch';
+
     private const string ATTRIBUTE = 'machine.body';
 
     public function __construct(private BodyDecoder $decoder) {}
@@ -26,7 +28,7 @@ final readonly class DecodeBody
         return is_array($body) ? $body : [];
     }
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $structure = 'object'): Response
     {
         $maximumBytes = (int) config('monitor.ingest.maximum_bytes');
 
@@ -35,7 +37,10 @@ final readonly class DecodeBody
         }
 
         $encoding = strtolower(trim((string) $request->headers->get('Content-Encoding')));
-        $body = $this->decoder->decode((string) $request->getContent(), $encoding, $maximumBytes);
+        $content = (string) $request->getContent();
+        $body = $structure === self::BATCH
+            ? $this->decoder->decodeBatch($content, $encoding, $maximumBytes)
+            : $this->decoder->decode($content, $encoding, $maximumBytes);
         $request->attributes->set(self::ATTRIBUTE, $body);
 
         return $next($request);

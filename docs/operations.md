@@ -1,0 +1,69 @@
+# Operations
+
+How to notice that the monitor itself is in trouble.
+
+## Notice in the interface
+
+An owner sees one notice at the top of every page while one of these is true.
+
+| Finding | When | What to do |
+|---|---|---|
+| The scheduler is not running | It has not run for 3 minutes | Start `php artisan schedule:work`, or call `php artisan schedule:run` every minute |
+| The queue does not move | A due job waits longer than 5 minutes | Start `php artisan queue:work` |
+| Debug mode is on | `APP_DEBUG` is on while `APP_ENV` is `production` | Set `APP_DEBUG=false` and restart |
+| Nobody is notified yet | The workspace has no active channel | Add a channel in the settings |
+
+The notice needs somebody who looks at it. The next sections cover the time when nobody does.
+
+## Health addresses
+
+`GET /readyz` answers 200 while the database is reachable and 503 otherwise. Use it for the health check of a container or a load balancer. It does not look at the scheduler or the queue, because a restart of the web server repairs neither.
+
+`GET /healthz` reports on the whole monitor in the format `application/health+json`.
+
+| Check | `fail` | `warn` |
+|---|---|---|
+| `database:responseTime` | The database does not answer | |
+| `scheduler:lastRun` | No run for 3 minutes | |
+| `queue:oldestJob` | A due job waits longer than 5 minutes | |
+| `application:debugMode` | | Debug mode is on in production |
+
+The answer has status 503 for `fail` and 200 for `pass` and `warn`. Everybody receives the overall status. The checks appear for a caller on the same host and for a request with the token of `MONITOR_HEALTH_TOKEN`.
+
+```sh
+curl -H "Authorization: Bearer $MONITOR_HEALTH_TOKEN" https://monitor.example.com/healthz
+```
+
+A request that carries a header such as `X-Forwarded-For` counts as foreign even when it comes from the same host. A reverse proxy on the same host therefore has to set that header, as every common one does by default or in its usual configuration.
+
+## Outside heartbeat
+
+A stopped monitor cannot report its own end. Set `MONITOR_WATCHDOG_URL` to an address of an outside heartbeat service. The scheduler calls it with a GET every minute, and the service raises the alarm when the calls stop. Allow it two or three missed minutes.
+
+```sh
+MONITOR_WATCHDOG_URL=https://heartbeat.example.com/ping/your-key
+```
+
+`php artisan monitor:watchdog` makes one call and tells whether it worked. A failed call is noted in the log without the address, because the address often holds a key.
+
+The calls prove that the scheduler runs. They do not prove that the queue moves, so watch `/healthz` as well when the outside service can do that.
+
+## Two installations that watch each other
+
+Two installations in different places can take the role of the outside service for each other. Each one is an ordinary service of the other and uses the ordinary heartbeat endpoint.
+
+1. In installation A create a project with the platform `other` for installation B, add a production environment and copy its token.
+2. On the host of B send a heartbeat to A every minute, but only while B is healthy. A cron entry is enough, and it does not depend on the scheduler of B.
+
+```sh
+* * * * * curl -fsS -o /dev/null http://127.0.0.1:8000/healthz && curl -fsS -o /dev/null -X POST -H "Authorization: Bearer TOKEN_FROM_A" -H "Content-Type: application/json" -d '{"service":"Monitor B","kind":"application","expectedEverySeconds":60}' https://monitor-a.example.com/api/v1/ingest/heartbeat
+```
+
+3. Turn off observe mode of that project in A, so that A sends a notification when the heartbeats stop.
+4. Repeat the steps in the other direction.
+
+When B stops, its heartbeats stop, and A reports a silent service after 3 missed minutes. The first `curl` fails on a stuck scheduler or queue as well, so A learns about those too.
+
+Replace `127.0.0.1:8000` with the address where B listens on its own host. When the agent already runs beside B, an entry in its `[[services]]` that reads `/healthz` does the same work and also shows which part of B fails.
+
+A check of the type health report in A is the shorter way when A can reach B over the network. It reads `https://monitor-b.example.com/healthz` and needs nothing on the host of B.

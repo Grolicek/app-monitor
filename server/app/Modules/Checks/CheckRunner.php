@@ -10,10 +10,13 @@ use App\Core\Enums\ServiceStatus;
 use App\Core\ModuleRegistry;
 use App\Models\Check;
 use Illuminate\Support\Str;
+use Illuminate\Support\Traits\Localizable;
 use Throwable;
 
 final readonly class CheckRunner
 {
+    use Localizable;
+
     private const array LIMITS = ['certificate_warning_days', 'certificate_critical_days'];
 
     private const int MAXIMUM_SUMMARY_LENGTH = 500;
@@ -23,7 +26,9 @@ final readonly class CheckRunner
     public function run(Check $check): CheckResult
     {
         $startedAt = now();
-        $result = $this->measure($check);
+        $check->loadMissing('environment.project.workspace');
+        $locale = $check->environment->project->workspace->locale;
+        $result = $this->withLocale($locale, fn (): CheckResult => $this->measure($check));
 
         $check->update([
             'last_status' => $result->status,
@@ -47,7 +52,7 @@ final readonly class CheckRunner
         } catch (Throwable $exception) {
             report($exception);
 
-            return new CheckResult(ServiceStatus::Unknown, 'The check could not be run. The log of the server has the reason.');
+            return new CheckResult(ServiceStatus::Unknown, __('The check could not be run. The log of the server has the reason.'));
         }
     }
 
@@ -56,7 +61,6 @@ final readonly class CheckRunner
      */
     private function limitsOf(Check $check): array
     {
-        $check->loadMissing('environment');
         $limits = [];
 
         foreach (self::LIMITS as $key) {

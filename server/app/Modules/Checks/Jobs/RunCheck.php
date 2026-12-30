@@ -59,7 +59,7 @@ final class RunCheck implements ShouldBeUnique, ShouldQueue
 
     private function measure(CheckRunner $runner): void
     {
-        $check = Check::query()->with('environment')->where('is_enabled', true)->find($this->checkId);
+        $check = Check::query()->with('environment.project.workspace')->whereHas('environment')->where('is_enabled', true)->find($this->checkId);
 
         if ($check !== null) {
             $runner->run($check);

@@ -37,6 +37,10 @@ final readonly class QueueIssueUpdate
 
     private function wouldChangeSomething(Problem $problem, IssueChange $change): bool
     {
+        if ($problem->environment->project->workspace->isDemo()) {
+            return false;
+        }
+
         $issue = ProblemIssue::query()->where('problem_id', $problem->id)->first();
 
         if ($issue !== null) {

@@ -46,7 +46,11 @@ final class ScheduledTaskDetector implements Detector, KeepsProblems
             }
 
             $isCritical = $failures >= $environment->limit('task_critical_failures');
-            $title = $missed > 0 ? 'task_missed' : 'task_failed';
+            $title = match (true) {
+                $missed === 0 => 'task_failed',
+                $task->running_since !== null => 'task_unfinished',
+                default => 'task_missed',
+            };
 
             yield new ProblemReport(
                 kind: ProblemKind::ScheduledTask,
@@ -60,6 +64,7 @@ final class ScheduledTaskDetector implements Detector, KeepsProblems
                         ->text('schedule', "{$task->cron} {$task->timezone}")
                         ->time('due', $firstMissed)
                         ->time('last_run', $task->last_run_at)
+                        ->time('last_start', $task->running_since)
                         ->text('failures_in_a_row', $failures)
                         ->all(),
                 ],
@@ -102,7 +107,7 @@ final class ScheduledTaskDetector implements Detector, KeepsProblems
     {
         $due = $task->next_due_at;
 
-        if ($due === null || $task->listed_at === null) {
+        if ($due === null || $task->listed_at === null || $task->isRunning()) {
             return null;
         }
 

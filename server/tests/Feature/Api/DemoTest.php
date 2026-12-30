@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Console\Demo\DemoWorkspace;
 use App\Core\Enums\ProblemKind;
 use App\Core\Enums\ProblemState;
+use App\Models\NotificationDelivery;
 use App\Models\Problem;
 use App\Models\User;
 use App\Models\Workspace;
@@ -20,6 +21,13 @@ it('creates the demo and replaces only its own workspace', function () {
         ->and($other->environment->fresh())->not->toBeNull()
         ->and(Problem::query()->distinct()->pluck('kind')->all())->toHaveCount(count(ProblemKind::cases()))
         ->and(Problem::query()->distinct()->pluck('state')->all())->toHaveCount(count(ProblemState::cases()));
+
+    $states = fn (): array => Problem::query()->orderBy('id')->pluck('state', 'id')->all();
+    $before = $states();
+    $this->travel(3)->days();
+    $this->artisan('problems:evaluate')->assertSuccessful();
+    $this->travelBack();
+    expect($states())->toBe($before)->and(NotificationDelivery::query()->count())->toBe(0);
 
     $this->postJson('/login', ['email' => DemoWorkspace::OWNER_EMAIL, 'password' => 'demo-password'])->assertOk();
     $overview = $this->getJson('/api/v1/workspaces/demo/overview')->assertOk()->json('data');

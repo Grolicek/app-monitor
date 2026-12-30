@@ -56,7 +56,7 @@ final readonly class HttpCheck implements Check, DescribesFields
         if ($page->status !== $expectedStatus) {
             return new CheckResult(
                 ServiceStatus::Critical,
-                "Answered with status {$page->status}, expected {$expectedStatus}.",
+                __('Answered with status :status, expected :expected.', ['status' => $page->status, 'expected' => $expectedStatus]),
                 $page->durationMilliseconds,
                 $details,
             );
@@ -65,7 +65,7 @@ final readonly class HttpCheck implements Check, DescribesFields
         if ($expectedText !== '' && ! str_contains($page->body, $expectedText)) {
             return new CheckResult(
                 ServiceStatus::Critical,
-                "Answered with status {$page->status}, but the expected text is missing.",
+                __('Answered with status :status, but the expected text is missing.', ['status' => $page->status]),
                 $page->durationMilliseconds,
                 $details,
             );
@@ -73,7 +73,7 @@ final readonly class HttpCheck implements Check, DescribesFields
 
         return new CheckResult(
             ServiceStatus::Ok,
-            "Answered with status {$page->status} in {$page->durationMilliseconds} ms.",
+            __('Answered with status :status in :duration ms.', ['status' => $page->status, 'duration' => $page->durationMilliseconds]),
             $page->durationMilliseconds,
             $details,
         );

@@ -35,6 +35,15 @@ export interface Session {
     setupRequired: boolean;
 }
 
+export interface HealthFinding {
+    key: string;
+    since: string | null;
+}
+
+export interface WorkspaceHealth {
+    findings: HealthFinding[];
+}
+
 export interface Place {
     projectSlug: string;
     projectName: string;
@@ -49,6 +58,7 @@ export interface EnvironmentSummary extends Place {
     release: string | null;
     openProblems: { critical: number; warning: number };
     services: { id: number; name: string; status: Status }[];
+    activityStartsAt: string;
     activity: number[];
     failures: number[];
     requestsPerMinute: number | null;
@@ -226,6 +236,7 @@ export interface ScheduledTask {
     lastStatus: string | null;
     lastRunAt: string | null;
     lastDurationMs: number | null;
+    runningSince: string | null;
     nextDueAt: string | null;
     consecutiveFailures: number;
 }

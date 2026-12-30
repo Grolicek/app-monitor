@@ -56,7 +56,10 @@ final readonly class WebhookChannel implements Channel, DescribesFields
             'problem' => $message->problemId === null ? null : [
                 'id' => $message->problemId,
                 'title' => $message->title,
+                'kind' => $message->kind?->value,
                 'severity' => $message->severity?->value,
+                'state' => $message->state?->value,
+                'occurrences' => $message->occurrences,
                 'url' => $message->url,
                 'facts' => $message->facts,
             ],

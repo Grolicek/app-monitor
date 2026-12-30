@@ -34,7 +34,7 @@ final class InvitationController
         $input = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'password' => PasswordRules::forNewPassword(),
-        ]);
+        ], attributes: ['name' => __('fields.name.self')]);
 
         $user = DB::transaction(function () use ($membership, $input): User {
             $userId = $this->pendingInvitation($membership)->user_id;

@@ -88,17 +88,17 @@ final readonly class SafeAddress
         $parts = parse_url($url);
 
         if (! is_array($parts) || preg_match('/[\s\\\\[:cntrl:]]/', $url) === 1) {
-            throw new InvalidArgumentException('The address is not a valid URL.');
+            throw new InvalidArgumentException(__('The address is not a valid URL.'));
         }
 
         $scheme = strtolower($parts['scheme'] ?? '');
 
         if (! in_array($scheme, ['http', 'https'], true)) {
-            throw new InvalidArgumentException('The address must start with http or https.');
+            throw new InvalidArgumentException(__('The address must start with http or https.'));
         }
 
         if (isset($parts['user']) || isset($parts['pass'])) {
-            throw new InvalidArgumentException('The address must not contain a user name or a password.');
+            throw new InvalidArgumentException(__('The address must not contain a user name or a password.'));
         }
 
         $host = strtolower(trim($parts['host'] ?? '', '[]'));
@@ -128,13 +128,13 @@ final readonly class SafeAddress
         $isUnusualNumber = preg_match('/(^|\.)(0x[0-9a-f]*|[0-9]+)$/', $host) === 1;
 
         if (! $isPlainName || $isUnusualNumber) {
-            throw new InvalidArgumentException('The address has no valid host name.');
+            throw new InvalidArgumentException(__('The address has no valid host name.'));
         }
 
         $addresses = $this->resolver->resolve($host);
 
         if ($addresses === []) {
-            throw new InvalidArgumentException('The host name of the address cannot be resolved.');
+            throw new InvalidArgumentException(__('The host name of the address cannot be resolved.'));
         }
 
         return $addresses;
@@ -146,13 +146,13 @@ final readonly class SafeAddress
 
         foreach ($candidates as $candidate) {
             if (IpUtils::checkIp($candidate, self::ALWAYS_BLOCKED)) {
-                throw new InvalidArgumentException('The address leads to a network that is never allowed.');
+                throw new InvalidArgumentException(__('The address leads to a network that is never allowed.'));
             }
 
             $isPrivate = IpUtils::checkIp($candidate, self::PRIVATE_NETWORKS);
 
             if ($isPrivate && ! config('monitor.network.allow_private')) {
-                throw new InvalidArgumentException('The address leads to a private network.');
+                throw new InvalidArgumentException(__('The address leads to a private network.'));
             }
         }
     }

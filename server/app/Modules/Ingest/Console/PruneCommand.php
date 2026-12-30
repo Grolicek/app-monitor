@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Ingest\Console;
 
 use App\Core\Contracts\EventStore;
+use App\Modules\Ingest\Removal\DeleteRemovedData;
 use App\Modules\Ingest\Storage\BatchedDelete;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -17,6 +18,8 @@ final class PruneCommand extends Command
 
     public function handle(EventStore $store): int
     {
+        DeleteRemovedData::dispatch();
+
         $now = CarbonImmutable::now();
         $minuteLimit = $now->subHours((int) config('monitor.retention.minute_metric_hours'));
         $hourLimit = $now->subDays((int) config('monitor.retention.hour_metric_days'));

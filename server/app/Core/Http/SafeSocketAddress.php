@@ -22,7 +22,7 @@ final readonly class SafeSocketAddress
         $address = $isAddress ? $host : ($this->resolver->resolve($host)[0] ?? null);
 
         if ($address === null) {
-            throw new InvalidArgumentException('The host name of the address cannot be resolved.');
+            throw new InvalidArgumentException(__('The host name of the address cannot be resolved.'));
         }
 
         $target = (str_contains($address, ':') ? "[{$address}]" : $address).":{$port}";

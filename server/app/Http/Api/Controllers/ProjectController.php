@@ -30,7 +30,7 @@ final readonly class ProjectController
 
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $input = $request->validate($this->rules('required'));
+        $input = $request->validate($this->rules('required'), attributes: ['name' => __('fields.name.project')]);
         $project = $workspace->projects()->create([
             'name' => $input['name'],
             'slug' => UniqueSlug::for($input['name'], $workspace->projects(), 'project'),
@@ -44,7 +44,7 @@ final readonly class ProjectController
 
     public function update(Request $request, Workspace $workspace, Project $project): JsonResponse
     {
-        $input = $request->validate($this->rules('sometimes'));
+        $input = $request->validate($this->rules('sometimes'), attributes: ['name' => __('fields.name.project')]);
         $project->update([
             'name' => $input['name'] ?? $project->name,
             'platform' => $input['platform'] ?? $project->platform,
@@ -57,11 +57,7 @@ final readonly class ProjectController
 
     public function destroy(Workspace $workspace, Project $project, EnvironmentRemover $remover): JsonResponse
     {
-        foreach ($project->environments as $environment) {
-            $remover->remove($environment);
-        }
-
-        $project->delete();
+        $remover->removeProject($project);
         $this->overview->forget($workspace);
 
         return Answer::none();

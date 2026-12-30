@@ -10,6 +10,7 @@ use App\Modules\Problems\Notifications\DigestPlanner;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use LogicException;
 
@@ -61,6 +62,7 @@ final class EvaluateProblemsCommand extends Command
         $startedAt = hrtime(true);
 
         $ids = Environment::query()
+            ->whereHas('project.workspace', fn (Builder $workspace) => $workspace->withoutDemo())
             ->leftJoin('evaluation_states', 'evaluation_states.environment_id', '=', 'environments.id')
             ->orderByRaw('evaluation_states.evaluated_at asc nulls first')
             ->orderBy('environments.id')

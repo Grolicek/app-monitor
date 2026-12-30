@@ -40,7 +40,7 @@ final readonly class EnvironmentController
         $input = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'isProduction' => ['sometimes', 'boolean'],
-        ]);
+        ], attributes: ['name' => __('fields.name.environment')]);
         $token = AccessToken::generate();
         $environment = $project->environments()->create([
             'name' => $input['name'],
@@ -60,7 +60,7 @@ final readonly class EnvironmentController
             'isProduction' => ['sometimes', 'boolean'],
             'limits' => ['sometimes', 'array'],
             'limits.*' => ['nullable', 'numeric', 'min:0', 'max:'.self::HIGHEST_LIMIT],
-        ]);
+        ], attributes: ['name' => __('fields.name.environment')]);
         $environment->update([
             'name' => $input['name'] ?? $environment->name,
             'is_production' => $input['isProduction'] ?? $environment->is_production,

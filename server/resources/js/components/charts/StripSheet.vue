@@ -38,8 +38,8 @@ const sections = computed<(Partial<StripGroup> & Pick<StripGroup, 'key' | 'envir
     props.groups.length > 0 ? props.groups : [{ key: 'all', environments: props.environments }],
 );
 const rows = computed(() => sections.value.flatMap((section) => section.environments));
-const currentHour = computed(() => stripStart(now.value).getTime());
-const start = computed(() => new Date(currentHour.value));
+const startsAt = computed(() => rows.value[0]?.activityStartsAt ?? stripStart(now.value).toISOString());
+const start = computed(() => new Date(startsAt.value));
 const bands = computed(() => nightBands(start.value));
 const ticks = computed(() => hourTicks(start.value, 3));
 const cursorLabel = computed(() => {

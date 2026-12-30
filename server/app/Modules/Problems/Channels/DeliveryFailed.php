@@ -11,11 +11,11 @@ final class DeliveryFailed extends RuntimeException
 {
     public static function forStatus(int $status): self
     {
-        return new self("The receiver answered with status {$status}.");
+        return new self(__('The receiver answered with status :status.', ['status' => $status]));
     }
 
     public static function unreachable(): self
     {
-        return new self('The receiver did not answer in time.');
+        return new self(__('The receiver did not answer in time.'));
     }
 }

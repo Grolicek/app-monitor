@@ -23,7 +23,7 @@ final readonly class SetupController
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255'],
             'password' => PasswordRules::forNewPassword(),
-        ]);
+        ], attributes: ['name' => __('fields.name.self')]);
 
         $user = $this->installer->handle($input['workspaceName'], $input['name'], $input['email'], $input['password']);
         abort_if($user === null, 404);

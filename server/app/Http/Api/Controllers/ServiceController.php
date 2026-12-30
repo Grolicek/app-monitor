@@ -27,7 +27,7 @@ final readonly class ServiceController
             'expectedEverySeconds' => ['sometimes', 'nullable', 'integer', 'min:10', 'max:'.self::LONGEST_INTERVAL_SECONDS],
             'dependsOn' => ['sometimes', 'array', 'max:50'],
             'dependsOn.*' => ['integer', 'distinct', 'min:1', 'max_digits:18'],
-        ]);
+        ], attributes: ['name' => __('fields.name.service')]);
 
         DB::transaction(function () use ($service, $input): void {
             $service->update([

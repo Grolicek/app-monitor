@@ -1,8 +1,8 @@
-import type { ProblemState, ProblemSummary } from '@/api/types';
+import type { HealthFinding, ProblemState, ProblemSummary } from '@/api/types';
 import { isLocale, preferredLocale } from '@/i18n';
 import * as fixtures from './fixtures';
 
-export type MockScenario = 'broken' | 'warning' | 'calm' | 'handled' | 'empty' | 'guest' | 'setup';
+export type MockScenario = 'unhealthy' | 'broken' | 'warning' | 'calm' | 'handled' | 'empty' | 'guest' | 'setup';
 
 function json(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -67,14 +67,33 @@ function act(id: number, action: string): Response {
     return record(fixtures.detail(id));
 }
 
+function healthFindings(scenario: MockScenario): HealthFinding[] {
+    if (scenario === 'empty') {
+        return [{ key: 'channel', since: null }];
+    }
+
+    return scenario === 'unhealthy'
+        ? [
+              { key: 'scheduler', since: fixtures.ago(26 * 60_000) },
+              { key: 'queue', since: fixtures.ago(41 * 60_000) },
+              { key: 'debug', since: null },
+              { key: 'channel', since: null },
+          ]
+        : [];
+}
+
 function readWorkspace(scenario: MockScenario, path: string, url: URL): Response {
     const id = Number(/\/(\d+)/.exec(path)?.[1]);
 
     switch (path.replace(/\/\d+/g, '/#').replace(/^\/projects\/[^/]+/, '/projects/@')) {
         case '/overview':
-            return record(fixtures.overview(scenario === 'guest' || scenario === 'setup' ? 'broken' : scenario));
+            return record(
+                fixtures.overview(['guest', 'setup', 'unhealthy'].includes(scenario) ? 'broken' : (scenario as 'calm')),
+            );
+        case '/health':
+            return record({ findings: healthFindings(scenario) });
         case '/problems': {
-            const items = scenario === 'broken' || scenario === 'warning' ? matching(url) : [];
+            const items = ['broken', 'warning', 'unhealthy'].includes(scenario) ? matching(url) : [];
 
             return list(items, { counts: { unresolved: 6, critical: 3, warning: 3, mine: 1 } });
         }

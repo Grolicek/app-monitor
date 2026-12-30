@@ -27,6 +27,7 @@ final class TasksQuery
             'lastStatus' => $task->last_status,
             'lastRunAt' => Format::time($task->last_run_at),
             'lastDurationMs' => Format::milliseconds($task->last_duration_us),
+            'runningSince' => $task->isRunning() ? Format::time($task->running_since) : null,
             'nextDueAt' => Format::time($task->next_due_at),
             'consecutiveFailures' => $task->consecutive_failures,
         ])->all());
@@ -35,11 +36,12 @@ final class TasksQuery
     private function status(ScheduledTask $task, Environment $environment): ServiceStatus
     {
         $lateSince = CarbonImmutable::now()->subMinutes((int) $environment->limit('task_late_minutes'));
+        $isLate = ! $task->isRunning() && ($task->next_due_at?->isBefore($lateSince) ?? false);
 
         return match (true) {
             $task->consecutive_failures >= $environment->limit('task_critical_failures') => ServiceStatus::Critical,
-            $task->last_status === 'failed', $task->next_due_at?->isBefore($lateSince) ?? false => ServiceStatus::Warning,
-            $task->last_run_at === null => ServiceStatus::Unknown,
+            $task->last_status === 'failed', $isLate => ServiceStatus::Warning,
+            $task->last_run_at === null && ! $task->isRunning() => ServiceStatus::Unknown,
             default => ServiceStatus::Ok,
         };
     }

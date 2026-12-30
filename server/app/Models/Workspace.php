@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Database\Factories\WorkspaceFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -14,6 +15,8 @@ class Workspace extends Model
 {
     /** @use HasFactory<WorkspaceFactory> */
     use HasFactory;
+
+    public const string DEMO_MARK = 'isDemo';
 
     protected $guarded = [];
 
@@ -45,6 +48,22 @@ class Workspace extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'memberships')->withPivot('role');
+    }
+
+    /**
+     * The demo shows invented data, so nothing evaluates it and nothing leaves it.
+     */
+    public function isDemo(): bool
+    {
+        return ($this->settings[self::DEMO_MARK] ?? false) === true;
+    }
+
+    /**
+     * @param  Builder<Workspace>  $query
+     */
+    public function scopeWithoutDemo(Builder $query): void
+    {
+        $query->whereRaw("coalesce(workspaces.settings->>'isDemo', 'false') <> 'true'");
     }
 
     /** @return array<string, string> */
