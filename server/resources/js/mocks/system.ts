@@ -67,6 +67,7 @@ const VALUES: Record<string, SystemSection['values']> = {
     directory: {
         isEnabled: true,
         label: 'Acme',
+        passwordUrl: 'https://password.example.com',
         hosts: ['dc1.example.com', 'dc2.example.com'],
         port: 636,
         encryption: 'ldaps',
@@ -86,7 +87,15 @@ const VALUES: Record<string, SystemSection['values']> = {
         defaultRole: 'viewer',
         syncsHourly: true,
     },
-    sso: { isEnabled: false, label: null, issuer: null, clientId: null, clientSecret: null, scopes: null },
+    sso: {
+        isEnabled: false,
+        label: null,
+        passwordUrl: null,
+        issuer: null,
+        clientId: null,
+        clientSecret: null,
+        scopes: null,
+    },
     mail: {
         driver: 'graph',
         fromAddress: 'monitor@example.com',

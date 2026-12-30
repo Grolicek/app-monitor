@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Fortify;
 
 use App\Models\User;
+use App\Modules\Account\Notifications\PasswordChangedNotification;
 use App\Modules\Account\Sessions\AccountSessions;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -28,5 +29,6 @@ final readonly class UpdateUserPassword implements UpdatesUserPasswords
 
         $user->forceFill(['password' => $input['password'], 'pending_email' => null])->save();
         $this->sessions->endAll($user, exceptId: session()->getId());
+        PasswordChangedNotification::tell($user);
     }
 }

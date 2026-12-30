@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Core\Enums\AccountSource;
+use App\Modules\Account\Notifications\PasswordElsewhereNotification;
 use App\Modules\Account\Notifications\ResetPasswordNotification;
+use App\Modules\Account\Support\PasswordPlace;
 use App\Modules\Account\Support\PasswordPolicy;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -20,7 +23,7 @@ use SensitiveParameter;
 
 #[Fillable(['name', 'email', 'password', 'locale'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'oidc_issuer', 'oidc_subject', 'directory_id'])]
-class User extends Authenticatable
+class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, TwoFactorAuthenticatable;
@@ -72,15 +75,20 @@ class User extends Authenticatable
     }
 
     /**
-     * Passwords of other sources do not live here, so their accounts receive no link and the request answers as always.
+     * Passwords of other sources do not live here, so these people learn where to change theirs.
      */
     public function sendPasswordResetNotification(#[SensitiveParameter] $token): void
     {
-        if (! PasswordPolicy::allows($this)) {
-            return;
-        }
+        $hasPasswordHere = ! $this->isPending() && PasswordPolicy::allows($this);
 
-        $this->notify(new ResetPasswordNotification($token));
+        $this->notify($hasPasswordHere
+            ? new ResetPasswordNotification($token)
+            : new PasswordElsewhereNotification(PasswordPlace::of($this), isInvited: $this->isPending()));
+    }
+
+    public function preferredLocale(): string
+    {
+        return $this->locale;
     }
 
     /** @return array<string, string> */

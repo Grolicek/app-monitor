@@ -6,6 +6,9 @@ use App\Models\User;
 use App\Modules\Account\Notifications\ConfirmEmailNotification;
 use App\Modules\Account\Notifications\EmailChangedNotification;
 use App\Modules\Account\Notifications\EmailChangeRequestedNotification;
+use App\Modules\Account\Notifications\PasswordChangedNotification;
+use App\Modules\Account\Notifications\PasswordElsewhereNotification;
+use App\Modules\Account\Support\PasswordPlace;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -148,13 +151,17 @@ it('confirms an address by a password from the mailbox', function () {
 });
 
 it('writes every mail in both languages', function (object $notification) {
-    $english = $notification->toMail(new AnonymousNotifiable)->render()->toHtml();
+    $english = $notification->toMail(new AnonymousNotifiable)->render();
     app()->setLocale('sk');
-    $slovak = $notification->toMail(new AnonymousNotifiable)->render()->toHtml();
+    $slovak = $notification->toMail(new AnonymousNotifiable)->render();
 
-    expect($slovak)->not->toBe($english)->toContain('Dobrý deň');
+    expect($slovak)->not->toBe($english)->toContain('Túto správu poslal')->toContain('lang="sk"');
 })->with([
     [fn () => new ConfirmEmailNotification('https://monitor.example.com/confirm-email')],
     [fn () => new EmailChangeRequestedNotification('new@example.com')],
     [fn () => new EmailChangedNotification('new@example.com')],
+    [fn () => new PasswordChangedNotification],
+    [fn () => new PasswordElsewhereNotification(null)],
+    [fn () => new PasswordElsewhereNotification(PasswordPlace::provider())],
+    [fn () => new PasswordElsewhereNotification(null, isInvited: true)],
 ]);

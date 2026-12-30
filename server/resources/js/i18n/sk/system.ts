@@ -279,6 +279,7 @@ const sk: Translated<typeof en> = {
             directory: {
                 isEnabled: 'Povoliť prihlásenie cez adresár',
                 label: 'Názov pre ľudí',
+                passwordUrl: 'Stránka na zmenu hesla',
                 hosts: 'Servery',
                 port: 'Port',
                 encryption: 'Šifrovanie',
@@ -301,6 +302,7 @@ const sk: Translated<typeof en> = {
             sso: {
                 isEnabled: 'Povoliť jednotné prihlásenie',
                 label: 'Názov na tlačidle',
+                passwordUrl: 'Stránka na zmenu hesla',
                 issuer: 'Adresa poskytovateľa',
                 clientId: 'Client ID',
                 clientSecret: 'Client secret',
@@ -369,8 +371,13 @@ const sk: Translated<typeof en> = {
                 createsAccounts: 'Keď je vypnuté, každú osobu najprv pridá vlastník.',
                 groupRoles: 'Rozhoduje prvá skupina, do ktorej osoba patrí.',
                 syncsHourly: 'Preberá nové mená a odhlasuje ľudí, ktorí odišli.',
+                passwordUrl:
+                    'Uvidia ju ľudia, ktorí zabudli heslo. Ak je prázdna, dozvedia sa, že majú požiadať správcov.',
             },
-            sso: { scopes: 'Prázdne znamená openid, email a profile.' },
+            sso: {
+                passwordUrl: 'Uvidia ju ľudia, ktorí zabudli heslo. Pre Microsoft a Google je známa automaticky.',
+                scopes: 'Prázdne znamená openid, email a profile.',
+            },
             mail: {
                 clientId: 'Registrácia aplikácie potrebuje aplikačné oprávnenie Mail.Send.',
                 mailbox: 'E-maily odchádzajú z tejto schránky.',

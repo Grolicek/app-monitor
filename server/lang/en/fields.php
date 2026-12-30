@@ -51,6 +51,7 @@ return [
         'directory' => [
             'isEnabled' => 'Allow signing in with the directory',
             'label' => 'Name for people',
+            'passwordUrl' => 'Page for a new password',
             'hosts' => 'Servers',
             'port' => 'Port',
             'encryption' => 'Encryption',
@@ -73,6 +74,7 @@ return [
         'sso' => [
             'isEnabled' => 'Allow single sign on',
             'label' => 'Name on the button',
+            'passwordUrl' => 'Page for a new password',
             'issuer' => 'Address of the provider',
             'clientId' => 'Client ID',
             'clientSecret' => 'Client secret',

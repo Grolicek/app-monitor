@@ -15,7 +15,7 @@ const session = {
     product: { name: 'Monitor', slug: 'monitor' },
     user: { id: 1, locale: 'en' },
     workspaces: [{ id: 7, slug: 'acme', name: 'Acme', role: 'owner' }],
-    oidc: { enabled: false, label: null },
+    oidc: { enabled: false, label: null, passwordUrl: null },
     mailEnabled: true,
     setupRequired: false,
 };

@@ -275,6 +275,7 @@ export default {
             directory: {
                 isEnabled: 'Allow signing in with the directory',
                 label: 'Name for people',
+                passwordUrl: 'Page for a new password',
                 hosts: 'Servers',
                 port: 'Port',
                 encryption: 'Encryption',
@@ -297,6 +298,7 @@ export default {
             sso: {
                 isEnabled: 'Allow single sign on',
                 label: 'Name on the button',
+                passwordUrl: 'Page for a new password',
                 issuer: 'Address of the provider',
                 clientId: 'Client ID',
                 clientSecret: 'Client secret',
@@ -365,8 +367,13 @@ export default {
                 createsAccounts: 'When off, an owner adds each person first.',
                 groupRoles: 'The first group a person belongs to decides.',
                 syncsHourly: 'Takes over new names and signs out people who left.',
+                passwordUrl:
+                    'Shown to people who forgot their password. When it is empty, they are told to ask its administrators.',
             },
-            sso: { scopes: 'Leave empty for openid, email and profile.' },
+            sso: {
+                passwordUrl: 'Shown to people who forgot their password. Known by itself for Microsoft and Google.',
+                scopes: 'Leave empty for openid, email and profile.',
+            },
             mail: {
                 clientId: 'The app registration needs the application permission Mail.Send.',
                 mailbox: 'Emails leave from this mailbox.',

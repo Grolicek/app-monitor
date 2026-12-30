@@ -34,12 +34,19 @@ export interface WorkspaceAccess {
     role: Role;
 }
 
+/** A place outside this server that keeps passwords. */
+export interface SignInPlace {
+    enabled: boolean;
+    label: string | null;
+    passwordUrl: string | null;
+}
+
 export interface Session {
     product: { name: string; slug: string };
     user: User | null;
     workspaces: WorkspaceAccess[];
-    oidc: { enabled: boolean; label: string | null };
-    signIn: { password: boolean; directory: { enabled: boolean; label: string | null }; usesUsername: boolean };
+    oidc: SignInPlace;
+    signIn: { password: boolean; directory: SignInPlace; usesUsername: boolean };
     mailEnabled: boolean;
     setupRequired: boolean;
 }

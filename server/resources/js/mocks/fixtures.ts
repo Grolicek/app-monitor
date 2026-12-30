@@ -1094,8 +1094,12 @@ export const session: Session = {
         { id: 1, slug: 'acme', name: 'Acme', role: 'owner' },
         { id: 2, slug: 'side-project', name: 'Side project', role: 'member' },
     ],
-    oidc: { enabled: true, label: 'Company account' },
-    signIn: { password: true, directory: { enabled: true, label: 'Acme' }, usesUsername: true },
+    oidc: { enabled: true, label: 'Company account', passwordUrl: null },
+    signIn: {
+        password: true,
+        directory: { enabled: true, label: 'Acme', passwordUrl: 'https://password.example.com' },
+        usesUsername: true,
+    },
     mailEnabled: true,
     setupRequired: false,
 };

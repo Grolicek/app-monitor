@@ -51,6 +51,7 @@ return [
         'directory' => [
             'isEnabled' => 'Povoliť prihlásenie cez adresár',
             'label' => 'Názov pre ľudí',
+            'passwordUrl' => 'Stránka na zmenu hesla',
             'hosts' => 'Servery',
             'port' => 'Port',
             'encryption' => 'Šifrovanie',
@@ -73,6 +74,7 @@ return [
         'sso' => [
             'isEnabled' => 'Povoliť jednotné prihlásenie',
             'label' => 'Názov na tlačidle',
+            'passwordUrl' => 'Stránka na zmenu hesla',
             'issuer' => 'Adresa poskytovateľa',
             'clientId' => 'Client ID',
             'clientSecret' => 'Client secret',

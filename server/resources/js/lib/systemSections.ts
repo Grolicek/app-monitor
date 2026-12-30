@@ -107,6 +107,7 @@ export const SYSTEM_FORMS: Record<SystemSectionKey, SystemSectionForm> = {
                 fields: [
                     { name: 'isEnabled', type: 'boolean' },
                     { name: 'label', type: 'text', when: isOn },
+                    { name: 'passwordUrl', type: 'url', width: 'long', isOptional: true, when: isOn },
                 ],
             },
             {
@@ -170,6 +171,7 @@ export const SYSTEM_FORMS: Record<SystemSectionKey, SystemSectionForm> = {
                 fields: [
                     { name: 'isEnabled', type: 'boolean' },
                     { name: 'label', type: 'text', when: isOn },
+                    { name: 'passwordUrl', type: 'url', width: 'long', isOptional: true, when: isOn },
                 ],
             },
             {

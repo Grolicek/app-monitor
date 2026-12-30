@@ -14,7 +14,7 @@ Roles: a viewer reads, a member also acts on problems, an owner also changes set
 
 | Method and path | Body or query | Answer |
 |---|---|---|
-| `GET /api/v1/session` | | `{product: {name, slug}, user: User or null, workspaces: [{id, slug, name, role}], oidc: {enabled, label}, signIn: {password: bool, directory: {enabled, label}, usesUsername: bool}, mailEnabled: bool, setupRequired: bool}`, open to guests |
+| `GET /api/v1/session` | | `{product: {name, slug}, user: User or null, workspaces: [{id, slug, name, role}], oidc: {enabled, label, passwordUrl}, signIn: {password: bool, directory: {enabled, label, passwordUrl}, usesUsername: bool}, mailEnabled: bool, setupRequired: bool}`, open to guests |
 | `POST /login` | `email, password, remember`, where `email` holds an address or the user name of the directory | `{two_factor: bool}` from Fortify |
 | `POST /two-factor-challenge` | `code` or `recovery_code` | 204 |
 | `POST /logout` | | 204 |

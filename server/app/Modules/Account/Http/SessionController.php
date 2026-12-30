@@ -9,6 +9,7 @@ use App\Modules\Account\Actions\InstallFirstWorkspace;
 use App\Modules\Account\Directory\DirectorySettings;
 use App\Modules\Account\Oidc\OidcSettings;
 use App\Modules\Account\Support\MailDelivery;
+use App\Modules\Account\Support\PasswordPlace;
 use App\Modules\Account\Support\PasswordPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,10 +29,10 @@ final readonly class SessionController
             ],
             'user' => $user === null ? null : AccountResource::user($user),
             'workspaces' => $user === null ? [] : AccountResource::workspaces($user),
-            'oidc' => ['enabled' => $this->oidc->isEnabled(), 'label' => $this->oidc->label],
+            'oidc' => ['enabled' => $this->oidc->isEnabled(), 'label' => $this->oidc->label, 'passwordUrl' => PasswordPlace::provider()->url],
             'signIn' => [
                 'password' => PasswordPolicy::isOpenToEverybody(),
-                'directory' => ['enabled' => $this->directory->isEnabled, 'label' => $this->directory->label],
+                'directory' => ['enabled' => $this->directory->isEnabled, 'label' => $this->directory->label, 'passwordUrl' => PasswordPlace::directory()->url],
                 'usesUsername' => $this->directory->isEnabled,
             ],
             'mailEnabled' => MailDelivery::isConfigured(),

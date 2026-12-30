@@ -6,17 +6,11 @@ namespace App\Modules\Account\Notifications;
 
 use App\Modules\Account\Actions\AccountLinks;
 use App\Modules\Account\Support\MailText;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeEncrypted;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 use SensitiveParameter;
 
-final class InvitationNotification extends Notification implements ShouldBeEncrypted, ShouldQueue
+final class InvitationNotification extends AccountNotification
 {
-    use Queueable;
-
     public function __construct(
         #[SensitiveParameter] public readonly string $url,
         public readonly string $workspaceName,
@@ -25,16 +19,9 @@ final class InvitationNotification extends Notification implements ShouldBeEncry
         public readonly bool $usesProvider = false,
     ) {}
 
-    /** @return list<string> */
-    public function via(object $notifiable): array
-    {
-        return ['mail'];
-    }
-
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject(__('Invitation to :workspace', ['workspace' => MailText::name($this->workspaceName)]))
+        return $this->letter(__('Invitation to :workspace', ['workspace' => MailText::name($this->workspaceName)]))
             ->line(__(':name invites you to the workspace :workspace.', [
                 'name' => MailText::name($this->inviterName),
                 'workspace' => MailText::name($this->workspaceName),

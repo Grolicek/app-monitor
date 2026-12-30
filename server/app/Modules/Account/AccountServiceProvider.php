@@ -8,7 +8,6 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Models\User;
-use App\Modules\Account\Actions\PasswordLink;
 use App\Modules\Account\Directory\DirectoryConnector;
 use App\Modules\Account\Directory\DirectorySettings;
 use App\Modules\Account\Directory\LdapConnector;
@@ -18,7 +17,6 @@ use App\Modules\Account\Oidc\OidcProvider;
 use App\Modules\Account\Oidc\OidcSettings;
 use App\Modules\Account\SignIn\ChallengeProof;
 use App\Modules\Account\SignIn\SignIn;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\Container;
@@ -78,8 +76,6 @@ final class AccountServiceProvider extends ServiceProvider
 
         Fortify::authenticateUsing(fn (Request $request): ?User => app(SignIn::class)->handle($request));
         Fortify::confirmPasswordsUsing(fn (User $user, ?string $password): bool => app(SignIn::class)->confirm($user, $password));
-
-        ResetPassword::createUrlUsing(PasswordLink::address(...));
     }
 
     private function configureLimits(): void

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query';
+import { computed } from 'vue';
 import { account } from '@/api/endpoints';
 import PasswordForm from '@/components/settings/PasswordForm.vue';
 import TwoFactorPanel from '@/components/settings/TwoFactorPanel.vue';
@@ -14,7 +15,10 @@ import { useSession } from '@/composables/useSession';
 import { useText } from '@/i18n';
 
 const { t } = useText();
-const { user } = useSession();
+const { session, user } = useSession();
+const passwordUrl = computed(() =>
+    user.value?.source === 'directory' ? session.value?.signIn.directory.passwordUrl : session.value?.oidc.passwordUrl,
+);
 const { succeed } = useNotice();
 const queryClient = useQueryClient();
 const sessions = useServerQuery({ key: ['sessions'], load: (signal) => account.sessions(signal) });
@@ -35,7 +39,12 @@ async function end(action: () => Promise<unknown>): Promise<void> {
             <FormSection :title="t('account.twoFactor')" :text="t('twoFactor.text')"><TwoFactorPanel /></FormSection>
             <FormSection :title="t('account.password')" :text="t('account.passwordText')">
                 <PasswordForm v-if="user?.source === 'local'" />
-                <p v-else class="max-w-prose text-ink-2">{{ t(`source.${user?.source ?? 'sso'}Password`) }}</p>
+                <p v-else class="max-w-prose text-ink-2">
+                    {{ t(`source.${user?.source ?? 'sso'}Password`) }}
+                    <a v-if="passwordUrl" :href="passwordUrl" class="link" target="_blank" rel="noreferrer">{{
+                        t('forgot.elsewhereLink')
+                    }}</a>
+                </p>
             </FormSection>
             <FormSection :title="t('session.title')" :text="t('session.ownText')">
                 <QueryState is-part :query="sessions" skeleton="text">

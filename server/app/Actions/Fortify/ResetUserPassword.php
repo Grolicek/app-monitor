@@ -7,6 +7,7 @@ namespace App\Actions\Fortify;
 use App\Models\User;
 use App\Modules\Account\Actions\PasswordLink;
 use App\Modules\Account\Actions\ProvenAddress;
+use App\Modules\Account\Notifications\PasswordChangedNotification;
 use App\Modules\Account\Sessions\AccountSessions;
 use App\Modules\Account\Support\PasswordPolicy;
 use Illuminate\Support\Facades\Validator;
@@ -37,5 +38,6 @@ final readonly class ResetUserPassword implements ResetsUserPasswords
         }
 
         $this->sessions->endAll($user);
+        PasswordChangedNotification::tell($user);
     }
 }

@@ -187,7 +187,7 @@ it('turns local passwords off for everybody but administrators', function () {
     enter('local@example.com', 'wrong')->assertJsonPath('errors.email.0', 'The email address or the password is not correct');
     enter('local@example.com', 'the-local-password')->assertUnprocessable();
     $this->assertGuest();
-    $this->getJson('/api/v1/session')->assertJsonPath('signIn', ['password' => false, 'directory' => ['enabled' => true, 'label' => 'Company'], 'usesUsername' => true]);
+    $this->getJson('/api/v1/session')->assertJsonPath('signIn', ['password' => false, 'directory' => ['enabled' => true, 'label' => 'Company', 'passwordUrl' => null], 'usesUsername' => true]);
     enter('boss@example.com', 'the-local-password')->assertOk();
 });
 

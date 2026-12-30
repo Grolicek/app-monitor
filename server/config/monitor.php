@@ -59,6 +59,7 @@ return [
     'directory' => [
         'is_enabled' => (bool) env('MONITOR_DIRECTORY_ENABLED', false),
         'label' => env('MONITOR_DIRECTORY_LABEL', 'Active Directory'),
+        'password_url' => env('MONITOR_DIRECTORY_PASSWORD_URL'),
         'hosts' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('MONITOR_DIRECTORY_HOSTS', ''))))),
         'port' => (int) env('MONITOR_DIRECTORY_PORT', 636),
         'encryption' => env('MONITOR_DIRECTORY_ENCRYPTION', 'ldaps'),

@@ -9,6 +9,7 @@ use App\Models\Membership;
 use App\Models\User;
 use App\Modules\Account\Notifications\EmailChangedNotification;
 use App\Modules\Account\Notifications\InvitationNotification;
+use App\Modules\Account\Notifications\PasswordElsewhereNotification;
 use App\Modules\Account\Notifications\ResetPasswordNotification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -186,7 +187,8 @@ it('sends no reset link to people without a password of this server', function (
     $this->flushSession();
 
     $this->postJson('/forgot-password', ['email' => 'nina@example.com'])->assertOk();
-    Notification::assertNothingSent();
+    Notification::assertNotSentTo($member->user, ResetPasswordNotification::class);
+    Notification::assertSentTo($member->user, PasswordElsewhereNotification::class);
     $token = Password::broker()->createToken($member->user);
     $this->postJson('/reset-password', ['token' => $token, 'email' => 'nina@example.com', 'password' => 'a-new-password', 'password_confirmation' => 'a-new-password'])
         ->assertJsonValidationErrorFor('email');
