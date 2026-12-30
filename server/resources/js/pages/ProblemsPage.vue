@@ -10,7 +10,7 @@ import FilterSelect from '@/components/ui/FilterSelect.vue';
 import PagedState from '@/components/ui/PagedState.vue';
 import SearchField from '@/components/ui/SearchField.vue';
 import SectionNav from '@/components/ui/SectionNav.vue';
-import { useHotkeys } from '@/composables/useHotkeys';
+import { useHotkeys, type Hotkey } from '@/composables/useHotkeys';
 import { usePagedList } from '@/composables/usePagedList';
 import { setPageTitle } from '@/composables/usePageTitle';
 import { POLL, usePolling } from '@/composables/usePolling';
@@ -119,13 +119,27 @@ function muteFocused(): void {
     isMuteOpen.value = mutedProblem.value !== null && canAct.value;
 }
 
-useHotkeys({
-    j: () => moveFocus(1),
-    k: () => moveFocus(-1),
-    a: () => void actOnFocused('acknowledge'),
-    r: () => void actOnFocused('resolve'),
-    m: muteFocused,
-    '/': () => searchField.value?.focus(),
+useHotkeys(() => {
+    const search: Record<string, Hotkey> = {
+        '/': { text: 'search', run: () => searchField.value?.focus() },
+    };
+
+    if ((problems.items.value ?? []).length === 0) {
+        return search;
+    }
+
+    const moving: Record<string, Hotkey> = {
+        j: { text: 'next', run: () => moveFocus(1) },
+        k: { text: 'previous', run: () => moveFocus(-1) },
+        enter: { text: 'open' },
+    };
+    const acting: Record<string, Hotkey> = {
+        a: { text: 'acknowledge', run: () => void actOnFocused('acknowledge') },
+        m: { text: 'mute', run: muteFocused },
+        r: { text: 'resolve', run: () => void actOnFocused('resolve') },
+    };
+
+    return { ...moving, ...(canAct.value ? acting : {}), ...search };
 });
 setPageTitle(() => t('nav.problems'));
 </script>

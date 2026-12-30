@@ -182,6 +182,7 @@ export function createAppRouter() {
                         name: 'event',
                         component: () => import('./pages/EventPage.vue'),
                     },
+                    { path: ':workspace/users', name: 'users', component: () => import('./pages/UsersPage.vue') },
                     {
                         path: ':workspace/settings',
                         component: SettingsLayout,
@@ -202,7 +203,7 @@ export function createAppRouter() {
                                 component: () => import('./pages/settings/ProjectSettings.vue'),
                             },
                             {
-                                path: 'environments/:environment(\\d+)',
+                                path: 'environments/:environment(\\d+)/:section(general|services|checks|limits)?',
                                 name: 'settings-environment',
                                 component: () => import('./pages/settings/EnvironmentSettings.vue'),
                             },
@@ -216,11 +217,7 @@ export function createAppRouter() {
                                 name: 'settings-exports',
                                 component: () => import('./pages/settings/ExportsSettings.vue'),
                             },
-                            {
-                                path: 'members',
-                                name: 'settings-members',
-                                component: () => import('./pages/settings/MembersSettings.vue'),
-                            },
+                            { path: 'members', redirect: (to) => ({ name: 'users', params: to.params }) },
                             {
                                 path: 'workspace',
                                 name: 'settings-workspace',

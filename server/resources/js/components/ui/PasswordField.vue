@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Eye, EyeOff } from '@lucide/vue';
 import { ref } from 'vue';
 import { useText } from '@/i18n';
 import FormField from './FormField.vue';
@@ -18,12 +19,12 @@ const isShown = ref(false);
         :error="error"
         :optional="optional"
     >
-        <div class="flex max-w-md gap-2">
+        <div class="control control-shell max-w-md">
             <input
                 :id="id"
                 v-model="value"
                 :type="isShown ? 'text' : 'password'"
-                class="control"
+                class="control-input"
                 :autocomplete="autocomplete"
                 autocapitalize="none"
                 spellcheck="false"
@@ -32,11 +33,11 @@ const isShown = ref(false);
             />
             <button
                 type="button"
-                class="btn flex-none"
+                class="control-action"
                 :aria-label="isShown ? t('form.hideThing', { thing: label }) : t('form.showThing', { thing: label })"
                 @click="isShown = !isShown"
             >
-                {{ isShown ? t('form.hide') : t('form.show') }}
+                <component :is="isShown ? EyeOff : Eye" :size="17" aria-hidden="true" />
             </button>
         </div>
     </FormField>

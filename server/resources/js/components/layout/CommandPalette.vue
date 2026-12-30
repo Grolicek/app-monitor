@@ -47,13 +47,7 @@ const pages = computed<Command[]>(() => {
     const names = ['overview', 'problems', 'projects'];
 
     if (isOwner.value) {
-        names.push(
-            'settings-projects',
-            'settings-channels',
-            'settings-exports',
-            'settings-members',
-            'settings-workspace',
-        );
+        names.push('users', 'settings-projects', 'settings-channels', 'settings-exports', 'settings-workspace');
     }
 
     const targets = names.map<Command>((name) => ({

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import ChecksPanel from '@/components/settings/ChecksPanel.vue';
 import ConnectGuide from '@/components/settings/ConnectGuide.vue';
 import EnvironmentForm from '@/components/settings/EnvironmentForm.vue';
@@ -10,6 +10,7 @@ import AppDialog from '@/components/ui/AppDialog.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import PageHead from '@/components/ui/PageHead.vue';
 import QueryState from '@/components/ui/QueryState.vue';
+import SectionNav, { type SectionLink } from '@/components/ui/SectionNav.vue';
 import { useEnvironment } from '@/composables/useEnvironment';
 import { useNotice } from '@/composables/useNotice';
 import { setPageTitle } from '@/composables/usePageTitle';
@@ -18,6 +19,7 @@ import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
 
 const { t } = useText();
+const route = useRoute();
 const router = useRouter();
 const { slug, api } = useWorkspace();
 const { id, query, environment } = useEnvironment();
@@ -27,6 +29,30 @@ const isRenewing = ref(false);
 const isDeleting = ref(false);
 const isGuideOpen = ref(false);
 const token = ref('');
+const SECTIONS = ['general', 'services', 'checks', 'limits'];
+const TITLES: Record<string, string> = {
+    general: 'project.general',
+    services: 'environment.pane.services',
+    checks: 'check.title',
+    limits: 'limits.title',
+};
+const section = computed(() => {
+    const wanted = String(route.params.section ?? '');
+
+    return SECTIONS.includes(wanted) ? wanted : 'general';
+});
+const links = computed<SectionLink[]>(() =>
+    SECTIONS.map((key) => ({
+        key,
+        label: t(TITLES[key] ?? key),
+        to: {
+            name: 'settings-environment',
+            params: { workspace: slug.value, environment: id.value, section: key === 'general' ? '' : key },
+        },
+        isCurrent: key === section.value,
+        count: key === 'services' ? String(environment.value?.serviceList.length ?? '') : undefined,
+    })),
+);
 
 async function renewToken(): Promise<void> {
     const answer = await api.value.renewEnvironmentToken(id.value);
@@ -62,7 +88,27 @@ setPageTitle(() =>
                     },
                 ]"
             />
-            <div class="card-list mt-7">
+            <SectionNav :links="links" :label="t('environment.sections')" class="mt-5" />
+            <div v-if="section === 'limits'" class="card mt-6 p-4 md:p-6">
+                <h2 class="text-xl font-semibold">{{ t('limits.title') }}</h2>
+                <p class="mt-1 mb-6 max-w-prose text-ink-2">{{ t('limits.text') }}</p>
+                <LimitsForm :key="data.environmentId" :environment="data" />
+            </div>
+            <div v-else-if="section === 'services'" class="card mt-6 p-4 md:p-6">
+                <h2 class="text-xl font-semibold">{{ t('environment.pane.services') }}</h2>
+                <p class="mt-1 mb-5 max-w-prose text-ink-2">{{ t('service.settingsText') }}</p>
+                <ServicesPanel :services="data.serviceList" />
+            </div>
+            <div v-else-if="section === 'checks'" class="card mt-6 p-4 md:p-6">
+                <h2 class="text-xl font-semibold">{{ t('check.title') }}</h2>
+                <p class="mt-1 mb-5 max-w-prose text-ink-2">{{ t('check.text') }}</p>
+                <ChecksPanel :environment-id="id" :services="data.serviceList" />
+            </div>
+            <div v-else class="card-list mt-6">
+                <section class="settings-section" aria-labelledby="general">
+                    <h2 id="general" class="text-xl font-semibold">{{ t('project.general') }}</h2>
+                    <EnvironmentForm :key="data.environmentId" :project="data.projectSlug" :environment="data" />
+                </section>
                 <section class="settings-section" aria-labelledby="connection">
                     <h2 id="connection" class="text-xl font-semibold">{{ t('environment.connection') }}</h2>
                     <div>
@@ -71,31 +117,6 @@ setPageTitle(() =>
                             {{ t('environment.renewToken') }}
                         </button>
                     </div>
-                </section>
-                <section class="settings-section" aria-labelledby="general">
-                    <h2 id="general" class="text-xl font-semibold">{{ t('project.general') }}</h2>
-                    <EnvironmentForm :key="data.environmentId" :project="data.projectSlug" :environment="data" />
-                </section>
-                <section class="settings-section" aria-labelledby="services">
-                    <div>
-                        <h2 id="services" class="text-xl font-semibold">{{ t('environment.pane.services') }}</h2>
-                        <p class="mt-1 text-sm text-ink-2">{{ t('service.settingsText') }}</p>
-                    </div>
-                    <ServicesPanel :services="data.serviceList" />
-                </section>
-                <section class="settings-section" aria-labelledby="checks">
-                    <div>
-                        <h2 id="checks" class="text-xl font-semibold">{{ t('check.title') }}</h2>
-                        <p class="mt-1 text-sm text-ink-2">{{ t('check.text') }}</p>
-                    </div>
-                    <ChecksPanel :environment-id="id" :services="data.serviceList" />
-                </section>
-                <section class="settings-section" aria-labelledby="limits">
-                    <div>
-                        <h2 id="limits" class="text-xl font-semibold">{{ t('limits.title') }}</h2>
-                        <p class="mt-1 text-sm text-ink-2">{{ t('limits.text') }}</p>
-                    </div>
-                    <LimitsForm :key="data.environmentId" :environment="data" />
                 </section>
                 <section class="settings-section" aria-labelledby="delete">
                     <h2 id="delete" class="text-xl font-semibold">{{ t('environment.delete') }}</h2>

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import en from '@/i18n/en';
 import sk from '@/i18n/sk';
+import { LIMIT_GROUPS } from '@/lib/limits';
 
 type Tree = { [key: string]: string | Tree };
 
@@ -76,6 +77,14 @@ describe.each([
 
         expect(single).toEqual(read(texts, 'module.field'));
         expect(limits.length).toBeGreaterThan(15);
-        expect(limits.filter(([name, text]) => read(texts, name) !== text)).toEqual([]);
+        const shown = Object.fromEntries(
+            LIMIT_GROUPS.flatMap((group) => group.rules).flatMap((rule) =>
+                rule.fields.map((field) => [
+                    `limits.${field.name}`,
+                    `${String(read(texts, `limits.rule.${rule.key}.title`))}, ${String(read(texts, `limits.slot.${field.slot}`)).toLowerCase()}`,
+                ]),
+            ),
+        );
+        expect(Object.fromEntries(limits)).toEqual(shown);
     });
 });

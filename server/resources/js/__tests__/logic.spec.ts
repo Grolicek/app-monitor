@@ -3,7 +3,7 @@ import type { ModuleForm, Overview, ProblemActivity, ProblemSummary } from '@/ap
 import { describeActivity } from '@/lib/activity';
 import { changeFilter, countNarrowing, readFilters } from '@/lib/filters';
 import { createFormat } from '@/lib/format';
-import { changedLimits, groupLimits, parseLimit, unitOf } from '@/lib/limits';
+import { changedLimits, groupLimits, isOutOfOrder, parseLimit, unitOf } from '@/lib/limits';
 import { configOf, draftOf, hasWrongAddress, isMissing } from '@/lib/modules';
 import { localPath } from '@/lib/navigation';
 import { payloadFacts, readTrace } from '@/lib/payload';
@@ -103,9 +103,27 @@ describe('limits', () => {
     });
 
     it('shows limits it does not know in a group of their own', () => {
-        expect(groupLimits(defaults).at(-1)).toEqual({ key: 'others', names: ['new_limit'] });
+        expect(groupLimits(defaults).at(-1)).toEqual({
+            key: 'others',
+            rules: [{ key: 'new_limit', fields: [{ name: 'new_limit', slot: 'value' }] }],
+        });
         expect(unitOf('slow_route_milliseconds')).toBe('milliseconds');
-        expect(unitOf('server_error_warning_count')).toBeNull();
+        expect(unitOf('new_limit')).toBeNull();
+    });
+
+    it('knows when a critical limit comes before its warning', () => {
+        const rules = groupLimits({
+            queue_warning_seconds: 1,
+            queue_critical_seconds: 1,
+            certificate_warning_days: 1,
+            certificate_critical_days: 1,
+        }).flatMap((group) => group.rules);
+        const isWrong = (key: string, values: Record<string, string>) =>
+            rules.filter((rule) => rule.key === key).some((rule) => isOutOfOrder(rule, values));
+
+        expect(isWrong('queue', { queue_warning_seconds: '300', queue_critical_seconds: '60' })).toBe(true);
+        expect(isWrong('queue', { queue_warning_seconds: '300', queue_critical_seconds: '900' })).toBe(false);
+        expect(isWrong('certificate', { certificate_warning_days: '7', certificate_critical_days: '21' })).toBe(true);
     });
 
     it('refuses anything but a number from zero', () => {

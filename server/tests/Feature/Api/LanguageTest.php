@@ -48,7 +48,7 @@ it('names a limit and a missing value', function () {
     $url = $this->office->url("environments/{$this->office->environment->id}");
 
     $this->patchJson($url, ['limits' => ['silence_minutes' => 'x']])
-        ->assertJsonPath('errors', ['limits.silence_minutes' => ['Mlčiaca služba je kritická po: zadajte číslo']]);
+        ->assertJsonPath('errors', ['limits.silence_minutes' => ['Mlčiaca služba, kritické: zadajte číslo']]);
     $this->patchJson($url, ['limits' => ['unknown' => 1]])->assertJsonPath('errors', ['limits.unknown' => ['Tento limit neexistuje.']]);
     $this->postJson($this->office->url('channels'), ['type' => 'webhook', 'name' => 'Hook', 'config' => ['url' => 'https://example.com']])
         ->assertJsonPath('message', 'Vyplňte: Podpisový kľúč');

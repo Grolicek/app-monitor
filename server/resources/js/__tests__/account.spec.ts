@@ -1,4 +1,4 @@
-import { flushPromises } from '@vue/test-utils';
+import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useTransport } from '@/api/client';
 import ActivityList from '@/components/problems/ActivityList.vue';
@@ -11,7 +11,7 @@ import { channels, modules } from '@/mocks/fixtures';
 import { answer, type MockScenario } from '@/mocks/server';
 import ConfirmEmailPage from '@/pages/guest/ConfirmEmailPage.vue';
 import InvitationPage from '@/pages/guest/InvitationPage.vue';
-import MembersSettings from '@/pages/settings/MembersSettings.vue';
+import UsersPage from '@/pages/UsersPage.vue';
 import { mountAt } from './setup';
 
 const calls: { call: string; body: string }[] = [];
@@ -34,6 +34,15 @@ async function settle(): Promise<void> {
     await flushPromises();
     await new Promise((resolve) => setTimeout(resolve, 20));
     await flushPromises();
+}
+
+async function chooseFor(wrapper: VueWrapper, menu: string, entry: string): Promise<void> {
+    await wrapper.get(`[aria-label="${menu}"]`).trigger('keydown', { key: 'Enter' });
+    await settle();
+    const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+        item.textContent?.includes(entry),
+    );
+    found?.click();
 }
 
 const made = (call: string): string | undefined => calls.find((entry) => entry.call === call)?.body;
@@ -146,23 +155,17 @@ describe('an invitation', () => {
 
     it('shows a link only when the server cannot send mail, and says what it does', async () => {
         await play('nomail');
-        const { wrapper } = await mountAt(MembersSettings);
+        const { wrapper } = await mountAt(UsersPage);
         await settle();
-        await wrapper
-            .findAll('button')
-            .find((button) => button.text().startsWith('New link'))
-            ?.trigger('click');
+        await chooseFor(wrapper, 'More for Eva Horváthová', 'New link');
         await settle();
         expect(document.body.textContent).toContain('This link gives access.');
         wrapper.unmount();
 
         await play('broken');
-        const mailed = await mountAt(MembersSettings);
+        const mailed = await mountAt(UsersPage);
         await settle();
-        await mailed.wrapper
-            .findAll('button')
-            .find((button) => button.text().startsWith('Send again'))
-            ?.trigger('click');
+        await chooseFor(mailed.wrapper, 'More for Eva Horváthová', 'Send again');
         await settle();
         expect(document.querySelector('[role="dialog"]')).toBeNull();
         mailed.wrapper.unmount();

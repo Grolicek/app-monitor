@@ -30,18 +30,17 @@ const widthClass = computed(() => FIELD_WIDTHS[props.width]);
         :error="error"
         :optional="optional"
     >
-        <div class="flex items-center gap-3">
+        <div class="control control-shell" :class="unit ? 'max-w-40' : widthClass">
             <input
                 v-bind="$attrs"
                 :id="id"
                 v-model="value"
                 :type="type"
-                class="control"
-                :class="widthClass"
+                class="control-input tnum"
                 :aria-describedby="describedBy"
                 :aria-invalid="invalid"
             />
-            <span v-if="unit" class="text-ink-2">{{ unit }}</span>
+            <span v-if="unit" class="control-unit">{{ unit }}</span>
         </div>
     </FormField>
 </template>

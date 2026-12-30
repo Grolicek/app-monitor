@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { Activity, ChevronsUpDown, CircleAlert, FolderTree, Search, Settings, UserRound } from '@lucide/vue';
+import { Activity, ChevronsUpDown, CircleAlert, FolderTree, Search, Settings, UserRound, Users } from '@lucide/vue';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { account, workspaceApi } from '@/api/endpoints';
@@ -65,6 +65,7 @@ const areas = computed<Area[]>(() => {
     ];
 
     if (workspace.value?.role === 'owner') {
+        entries.push({ key: 'users', icon: Users, isCurrent: name === 'users' });
         entries.push({ key: 'settings', icon: Settings, isCurrent: name.startsWith('settings') });
     }
 
@@ -128,7 +129,7 @@ watch(
 
 onMounted(() => window.addEventListener('keydown', openPaletteOnShortcut));
 onBeforeUnmount(() => window.removeEventListener('keydown', openPaletteOnShortcut));
-useHotkeys({ '?': openHelp });
+useHotkeys(() => ({ 'Ctrl+K': { text: 'palette' }, '?': { text: 'help', run: openHelp } }), 'everywhere');
 startLive();
 </script>
 

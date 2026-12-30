@@ -35,19 +35,19 @@ function focusContent(event: Event): void {
             <DialogOverlay class="veil fixed inset-0 z-40 bg-(--veil)" />
             <div class="pointer-events-none fixed inset-0 z-50 grid items-end sm:place-items-center sm:p-6">
                 <DialogContent
-                    class="panel pointer-events-auto max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-sheet p-5 shadow-float sm:max-h-[85dvh] sm:rounded-xl sm:p-6"
+                    class="panel pointer-events-auto max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-sheet shadow-float sm:max-h-[85dvh] sm:rounded-xl"
                     :class="width === 'wide' ? 'sm:max-w-2xl' : 'sm:max-w-md'"
                     v-bind="description ? {} : { 'aria-describedby': undefined }"
                     @open-auto-focus="focusContent"
                 >
-                    <div class="flex items-start justify-between gap-4">
+                    <div class="panel-head flex items-start justify-between gap-4">
                         <DialogTitle class="text-xl font-semibold">{{ title }}</DialogTitle>
                         <DialogClose class="btn btn-quiet btn-icon -mt-1.5 -mr-2" :aria-label="t('common.close')">
                             <X :size="20" aria-hidden="true" />
                         </DialogClose>
                     </div>
-                    <DialogDescription v-if="description" class="mt-1 text-ink-2">{{ description }}</DialogDescription>
-                    <div ref="body" class="mt-5"><slot /></div>
+                    <DialogDescription v-if="description" class="text-ink-2">{{ description }}</DialogDescription>
+                    <div ref="body" :class="description ? 'mt-6' : 'mt-3'"><slot /></div>
                 </DialogContent>
             </div>
         </DialogPortal>

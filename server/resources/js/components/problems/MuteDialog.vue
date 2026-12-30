@@ -30,7 +30,7 @@ async function submit(): Promise<void> {
                 :hint="t('mute.hint')"
                 :choices="durations.map((value) => ({ value, label: t(`mute.for.${value}`) }))"
             />
-            <div class="flex flex-wrap gap-3">
+            <div class="form-actions">
                 <button type="submit" class="btn btn-primary" :aria-busy="isRunning">{{ t('problem.mute') }}</button>
                 <button type="button" class="btn btn-quiet" @click="isOpen = false">{{ t('common.cancel') }}</button>
             </div>

@@ -19,7 +19,7 @@ import { useText } from '@/i18n';
 import { humanize } from '@/lib/words';
 
 const { t, known } = useText();
-const { api } = useWorkspace();
+const { slug, api } = useWorkspace();
 const { refresh } = useRefresh();
 const { succeed } = useNotice();
 const channels = usePolling({ key: ['channels'], load: (client, signal) => client.channels(signal) });
@@ -109,7 +109,13 @@ setPageTitle(() => t('settings.channels'));
     <div>
         <PageHead :title="t('settings.channels')">
             <template #below
-                ><p class="mt-1 max-w-prose text-ink-2">{{ t('channel.text') }}</p></template
+                ><p class="mt-1 max-w-prose text-ink-2">
+                    {{ t('channel.text') }}
+                    {{ t('personal.manage') }}
+                    <RouterLink :to="{ name: 'users', params: { workspace: slug } }" class="link">{{
+                        t('personal.open')
+                    }}</RouterLink>
+                </p></template
             >
             <template #actions
                 ><button type="button" class="btn btn-primary" @click="open(null)">

@@ -136,6 +136,12 @@ function readWorkspace(scenario: MockScenario, path: string, url: URL): Response
             return list(fixtures.channels);
         case '/exports':
             return list(fixtures.exportList);
+        case '/notifications/mine':
+            return record({
+                ...fixtures.members[0]?.notifications,
+                email: 'demo@example.com',
+                isMailReady: scenario !== 'nomail',
+            });
         case '/members':
             return list(fixtures.members);
         case '/settings':

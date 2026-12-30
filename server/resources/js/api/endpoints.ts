@@ -13,6 +13,9 @@ import type {
     IssueConnection,
     Locale,
     Member,
+    MemberAccess,
+    OwnNotifications,
+    PersonalNotifications,
     MetricRange,
     MetricSeries,
     MetricType,
@@ -24,7 +27,6 @@ import type {
     ProblemSummary,
     Project,
     Queue,
-    Role,
     ScheduledTask,
     Service,
     Session,
@@ -214,9 +216,14 @@ export function workspaceApi(workspace: string) {
 
         members: async (signal?: AbortSignal) =>
             (await request<Page<Member>>('GET', `${root}/members`, undefined, signal)).data,
-        createMember: (body: { name: string; email: string; role: Role }) =>
+        createMember: (body: { name: string; email: string } & Partial<MemberAccess>) =>
             requestData<InvitedMember>('POST', `${root}/members`, body),
-        updateMember: (id: number, body: { role: Role }) => requestData<Member>('PATCH', `${root}/members/${id}`, body),
+        updateMember: (id: number, body: Partial<MemberAccess> & { isBlocked?: boolean }) =>
+            requestData<Member>('PATCH', `${root}/members/${id}`, body),
+        ownNotifications: (signal?: AbortSignal) =>
+            requestData<OwnNotifications>('GET', `${root}/notifications/mine`, undefined, signal),
+        updateOwnNotifications: (body: PersonalNotifications) =>
+            requestData<OwnNotifications>('PATCH', `${root}/notifications/mine`, body),
         deleteMember: (id: number) => request<undefined>('DELETE', `${root}/members/${id}`),
 
         settings: (signal?: AbortSignal) =>

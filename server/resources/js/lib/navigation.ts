@@ -6,4 +6,4 @@ export function localPath(value: unknown): string {
     return value;
 }
 
-export const SETTINGS_SECTIONS = ['projects', 'channels', 'exports', 'members', 'workspace'] as const;
+export const SETTINGS_SECTIONS = ['projects', 'channels', 'exports', 'workspace'] as const;

@@ -16,7 +16,7 @@ import Moment from '@/components/ui/Moment.vue';
 import PagedState from '@/components/ui/PagedState.vue';
 import QueryState from '@/components/ui/QueryState.vue';
 import StatusMark from '@/components/ui/StatusMark.vue';
-import { useHotkeys } from '@/composables/useHotkeys';
+import { useHotkeys, type Hotkey } from '@/composables/useHotkeys';
 import { usePagedList } from '@/composables/usePagedList';
 import { setPageTitle } from '@/composables/usePageTitle';
 import { POLL, usePolling } from '@/composables/usePolling';
@@ -62,7 +62,9 @@ const backTo = computed(() => {
         : { name: 'problems', params: { workspace: slug.value } };
 });
 const people = computed(() => {
-    const known = (members.data.value ?? []).filter((member) => member.isPending !== true).map((member) => member.user);
+    const known = (members.data.value ?? [])
+        .filter((member) => member.isPending !== true && !member.isBlocked)
+        .map((member) => member.user);
 
     return known.length === 0 && user.value !== null ? [user.value] : known;
 });
@@ -116,28 +118,32 @@ function mutedText(detail: ProblemDetail): string {
         : t('problem.mutedUntil', { time: format.value.moment(detail.mutedUntil) });
 }
 
-function whenAllowed(run: () => void): () => void {
-    return () => {
-        if (problem.value?.can.act === true) {
-            run();
-        }
-    };
-}
+useHotkeys(() => {
+    const state = problem.value?.state;
+    const hotkeys: Record<string, Hotkey> = {};
 
-useHotkeys({
-    a: whenAllowed(() => {
-        if (problem.value?.state === 'open') {
-            void act(id.value, 'acknowledge');
-        }
-    }),
-    m: whenAllowed(() => {
-        isMuteOpen.value = problem.value?.state === 'open' || problem.value?.state === 'acknowledged';
-    }),
-    r: whenAllowed(() => {
-        if (problem.value?.state !== 'resolved') {
-            void act(id.value, 'resolve');
-        }
-    }),
+    if (problem.value?.can.act !== true) {
+        return hotkeys;
+    }
+
+    if (state === 'open') {
+        hotkeys.a = { text: 'acknowledge', run: () => void act(id.value, 'acknowledge') };
+    }
+
+    if (state === 'open' || state === 'acknowledged') {
+        hotkeys.m = {
+            text: 'mute',
+            run: () => {
+                isMuteOpen.value = true;
+            },
+        };
+    }
+
+    if (state !== 'resolved') {
+        hotkeys.r = { text: 'resolve', run: () => void act(id.value, 'resolve') };
+    }
+
+    return hotkeys;
 });
 setPageTitle(() => problem.value?.title ?? t('nav.problems'));
 

@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import { useWorkspace } from '@/composables/useWorkspace';
 import { useText } from '@/i18n';
 import { SETTINGS_SECTIONS } from '@/lib/navigation';
+import OwnerOnly from './OwnerOnly.vue';
 
 const { t } = useText();
 const route = useRoute();
@@ -41,8 +42,5 @@ const sections = computed(() =>
         </nav>
         <div class="min-w-0"><RouterView /></div>
     </div>
-    <div v-else class="page py-16">
-        <h1 class="text-3xl font-semibold">{{ t('settings.ownerOnly') }}</h1>
-        <p class="mt-2 max-w-prose text-ink-2">{{ t('settings.ownerOnlyText') }}</p>
-    </div>
+    <OwnerOnly v-else />
 </template>

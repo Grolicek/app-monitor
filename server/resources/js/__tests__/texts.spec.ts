@@ -49,7 +49,9 @@ describe('texts', () => {
     it('name every problem kind and every limit', () => {
         const expected = [
             ...PROBLEM_KINDS.map((kind) => `kind.${kind}`),
-            ...LIMIT_GROUPS.flatMap((group) => group.names.map((name) => `limits.${name}`)),
+            ...LIMIT_GROUPS.flatMap((group) =>
+                group.rules.flatMap((rule) => [`limits.rule.${rule.key}.title`, `limits.rule.${rule.key}.text`]),
+            ),
         ];
 
         expect(expected.filter((key) => !(key in english))).toEqual([]);

@@ -344,6 +344,29 @@ export interface Member {
     user: { id: number; name: string; email: string };
     role: Role;
     isPending?: boolean;
+    isBlocked: boolean;
+    projectIds: number[] | null;
+    hasTwoFactor: boolean;
+    lastSeenAt: string | null;
+    invitedAt: string | null;
+    notifications: PersonalNotifications;
+}
+
+export interface PersonalNotifications {
+    isEnabled: boolean;
+    minimumSeverity: Severity;
+    projectIds: number[] | null;
+}
+
+export interface OwnNotifications extends PersonalNotifications {
+    email: string;
+    isMailReady: boolean;
+}
+
+export interface MemberAccess {
+    role: Role;
+    projectIds: number[] | null;
+    notifications: PersonalNotifications;
 }
 
 export interface WorkspaceSettings {

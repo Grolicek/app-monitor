@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ReleaseMark, Severity } from '@/api/types';
+import StatusGlyph from '@/components/ui/StatusGlyph.vue';
 import { closeToBaseline, positionOf, round, curvePath, type NightBand } from '@/lib/strip';
 
 const props = defineProps<{
@@ -131,23 +132,13 @@ const percent = (share: number): string => `${round(share * 100)}%`;
                 :height="column.height"
             />
         </svg>
-        <svg
+        <span
             v-for="opening in openingMarks"
             :key="opening.id"
-            class="absolute top-1 -ml-[7px]"
+            class="absolute top-1 -ml-[7px] rounded-full ring-2 ring-sheet"
             :style="{ left: percent(opening.position) }"
-            width="14"
-            height="14"
-            viewBox="0 0 14 14"
-            aria-hidden="true"
         >
-            <path
-                :d="opening.severity === 'critical' ? 'M7 0l7 7-7 7-7-7z' : 'M7 1l7 12H0z'"
-                :class="opening.severity === 'critical' ? 'fill-critical' : 'fill-warning-mark'"
-                class="stroke-sheet"
-                stroke-width="1.5"
-                paint-order="stroke"
-            />
-        </svg>
+            <StatusGlyph :status="opening.severity" :size="14" />
+        </span>
     </div>
 </template>

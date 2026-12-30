@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Service } from '@/api/types';
+import CheckList from '@/components/ui/CheckList.vue';
 import FieldError from '@/components/ui/FieldError.vue';
 import FormShell from '@/components/ui/FormShell.vue';
 import TextField from '@/components/ui/TextField.vue';
@@ -71,20 +72,12 @@ const form = useForm({
                 :id="fieldId(form.id, 'dependsOn-error')"
                 :text="form.errors.dependsOn"
             />
-            <div class="mt-2 space-y-2">
-                <div v-for="(other, index) in others" :key="other.id" class="flex gap-3">
-                    <input
-                        :id="index === 0 ? fieldId(form.id, 'dependsOn') : `${form.id}-needs-${other.id}`"
-                        v-model="form.values.dependsOn"
-                        type="checkbox"
-                        :value="other.id"
-                        class="mt-0.5 size-5 flex-none accent-ink"
-                    />
-                    <label :for="index === 0 ? fieldId(form.id, 'dependsOn') : `${form.id}-needs-${other.id}`">{{
-                        other.name
-                    }}</label>
-                </div>
-            </div>
+            <CheckList
+                :id="fieldId(form.id, 'dependsOn')"
+                v-model="form.values.dependsOn"
+                class="mt-2"
+                :options="others.map((other) => ({ id: other.id, label: other.name }))"
+            />
         </fieldset>
         <template #secondary
             ><button type="button" class="btn btn-quiet text-critical" @click="emit('remove')">

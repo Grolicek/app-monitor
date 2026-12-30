@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { EnvironmentSummary, Overview, Status } from '@/api/types';
+import StatusGlyph from '@/components/ui/StatusGlyph.vue';
 import { useText } from '@/i18n';
 import { closeToBaseline, curvePath, round } from '@/lib/strip';
 
@@ -8,12 +9,13 @@ const props = defineProps<{ environments: EnvironmentSummary[]; counts: Overview
 const WIDTH = 240;
 const HEIGHT = 44;
 const MOST_LATENCIES = 16;
+const MOST_MARKS = 20;
 const SMALLEST_SHOWN_PERCENT = 0.1;
 const FILLS: Record<Status, string> = {
     ok: 'bg-ok',
     warning: 'bg-warning-mark',
     critical: 'bg-critical',
-    silent: 'bg-ink-3',
+    silent: 'bg-silent',
     unknown: 'bg-line-strong',
 };
 const { t, format, counted } = useText();
@@ -159,7 +161,14 @@ const reporting = computed(() => props.counts.services - props.counts.silentServ
                           : counted('overview.silentServices', counts.silentServices)
                 }}
             </dd>
-            <dd class="metric-picture flex flex-wrap content-end gap-1" aria-hidden="true">
+            <dd
+                v-if="services.length <= MOST_MARKS"
+                class="metric-picture flex flex-wrap content-end gap-1.5"
+                aria-hidden="true"
+            >
+                <StatusGlyph v-for="service in services" :key="service.id" :status="service.status" />
+            </dd>
+            <dd v-else class="metric-picture flex flex-wrap content-end gap-1" aria-hidden="true">
                 <span
                     v-for="service in services"
                     :key="service.id"

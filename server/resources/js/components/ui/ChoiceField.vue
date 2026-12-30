@@ -16,15 +16,15 @@ const value = defineModel<string>({ required: true });
         <legend class="font-medium">{{ legend }}</legend>
         <p v-if="hint" :id="`${id}-hint`" class="max-w-prose text-sm text-ink-2">{{ hint }}</p>
         <FieldError v-if="error" :id="`${id}-error`" :text="error" />
-        <div class="mt-2 space-y-2.5">
-            <div v-for="(choice, index) in choices" :key="choice.value" class="flex gap-3">
+        <div class="choices mt-2 max-w-md">
+            <div v-for="(choice, index) in choices" :key="choice.value" class="choice">
                 <input
                     :id="index === 0 ? id : `${id}-${choice.value}`"
                     v-model="value"
                     type="radio"
                     :name="id"
                     :value="choice.value"
-                    class="mt-0.5 size-5 flex-none accent-ink"
+                    class="tick"
                     :aria-describedby="choice.hint ? `${id}-${choice.value}-hint` : undefined"
                 />
                 <div>

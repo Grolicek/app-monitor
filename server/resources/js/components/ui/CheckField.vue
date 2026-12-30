@@ -9,7 +9,7 @@ const value = defineModel<boolean>({ required: true });
             :id="id"
             v-model="value"
             type="checkbox"
-            class="mt-0.5 size-5 flex-none accent-ink"
+            class="tick"
             :aria-describedby="hint ? `${id}-hint` : undefined"
         />
         <div>
