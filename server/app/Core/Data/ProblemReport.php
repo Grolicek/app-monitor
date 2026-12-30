@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Core\Data;
+
+use App\Core\Enums\ProblemKind;
+use App\Core\Enums\Severity;
+use Carbon\CarbonImmutable;
+
+final readonly class ProblemReport
+{
+    /**
+     * @param  string  $fingerprint  Unique per environment and stable across repeats.
+     * @param  array<string, mixed>  $context  Facts shown on the problem page, free of personal data.
+     */
+    public function __construct(
+        public ProblemKind $kind,
+        public string $fingerprint,
+        public string $title,
+        public Severity $severity,
+        public CarbonImmutable $occurredAt,
+        public ?int $serviceId = null,
+        public ?string $release = null,
+        public int $occurrences = 1,
+        public array $context = [],
+    ) {}
+}

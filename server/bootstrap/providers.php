@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Core\CoreServiceProvider;
+use App\Http\Api\ApiServiceProvider;
+use App\Modules\Account\AccountServiceProvider;
+use App\Modules\Checks\ChecksServiceProvider;
+use App\Modules\Export\ExportServiceProvider;
+use App\Modules\Ingest\IngestServiceProvider;
+use App\Modules\Issues\IssuesServiceProvider;
+use App\Modules\Problems\ProblemsServiceProvider;
+use App\Providers\AppServiceProvider;
+
+return [
+    CoreServiceProvider::class,
+    AppServiceProvider::class,
+    AccountServiceProvider::class,
+    IngestServiceProvider::class,
+    ProblemsServiceProvider::class,
+    ChecksServiceProvider::class,
+    IssuesServiceProvider::class,
+    ExportServiceProvider::class,
+    ApiServiceProvider::class,
+];
