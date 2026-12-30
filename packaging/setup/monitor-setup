@@ -30,6 +30,7 @@ readonly wanted_memory_kilobytes=700000
 readonly start_seconds=180
 readonly restarts_allowed=4
 readonly settle_seconds=5
+readonly steady_wait_seconds=30
 readonly lock_seconds=60
 readonly agent_port=2407
 readonly server_users=10002
@@ -51,7 +52,7 @@ ENGINE='' FOLDER='' VERSION='' STATE='' HTTP='' HTTPS=''
 REACH='' ADDRESS='' DOMAIN='' PROXIES='' UPDATER='' AGENT=off AGENT_TOKEN='' HAS_AGENT_TOKEN=no
 FOUND=nothing SETTINGS='' KNOWN_REACH='' FORMER_HTTP='' FORMER_HTTPS=''
 HOST_ADDRESS='' HOST_NAME='' HOST_DOMAIN='' HOST_ZONE='' HOST_LANGUAGE=''
-STAGE='' REASON='' ANSWER='' IS_SWITCHING=no HAS_LOADED=no
+STAGE='' REASON='' ANSWER='' IS_SWITCHING=no HAS_LOADED=no HAS_HALF_MADE=no
 BOLD='' DIM='' RED='' GREEN='' PLAIN=''
 declare -a TARGETS=() MODES=() GROUPS_OF=() CHANGES=() DROPPED=() DROPPED_GROUPS=() NOTES=()
 declare -A TOUCHED=()
@@ -381,6 +382,11 @@ engine() {
 
 compose() {
     docker compose --project-directory "$FOLDER" "$@" 9>&-
+}
+
+# outlives a killed run
+compose_with_lock() {
+    docker compose --project-directory "$FOLDER" "$@"
 }
 
 units() {
@@ -1593,6 +1599,7 @@ render() {
     render_updater
 
     if [[ "$FOUND" == unfinished ]]; then
+        HAS_HALF_MADE=yes
         TOUCHED=([server]=yes [database]=yes [door]=yes [updater]=yes [agent]=yes)
     fi
 
@@ -1867,10 +1874,18 @@ start_quadlet() {
     start_unit monitor-scheduler.service || fail 'The scheduler does not start.'
 }
 
+clear_half_made_containers() {
+    if [[ "$HAS_HALF_MADE" == yes ]]; then
+        compose_with_lock down --timeout 60 >/dev/null 2>&1 || true
+        HAS_HALF_MADE=no
+    fi
+}
+
 start_compose() {
     local answer
+    clear_half_made_containers
 
-    if ! answer="$(compose up --detach --no-build --pull never database web worker scheduler 2>&1)"; then
+    if ! answer="$(compose_with_lock up --detach --no-build --pull never database web worker scheduler 2>&1)"; then
         fail "Docker Compose cannot start the monitor. $(plain "$(tail -n 1 <<< "$answer")")"
 
         return 1
@@ -1880,8 +1895,24 @@ start_compose() {
 }
 
 is_steady() {
-    sleep "$settle_seconds"
-    is_running worker && is_running scheduler
+    local ends steady=0
+    ends=$(( $(date +%s) + steady_wait_seconds ))
+
+    while (( $(date +%s) < ends )); do
+        sleep 1
+
+        if is_running worker && is_running scheduler; then
+            steady=$(( steady + 1 ))
+        else
+            steady=0
+        fi
+
+        if (( steady >= settle_seconds )); then
+            return 0
+        fi
+    done
+
+    return 1
 }
 
 start_server() {
@@ -1957,7 +1988,7 @@ stop_server() {
         units disable --quiet monitor-web.socket 2>/dev/null || true
         units stop monitor-web.socket monitor-scheduler.service monitor-worker.service monitor-web.service monitor-database.service 2>/dev/null || true
     else
-        compose down --timeout 60 >/dev/null 2>&1 || true
+        compose_with_lock down --timeout 60 >/dev/null 2>&1 || true
     fi
 }
 
@@ -1989,6 +2020,7 @@ go_back() {
     fi
 
     say 'Going back to the former settings'
+    HAS_HALF_MADE=yes
     put_former_back
     read_listeners
 

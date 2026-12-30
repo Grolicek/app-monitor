@@ -5,7 +5,7 @@ set -euo pipefail
 export LC_ALL=C.UTF-8
 umask 077
 
-readonly updater_version=1.0.0
+readonly updater_version=1.0.1
 readonly config_file="${MONITOR_UPDATER_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/monitor/updater.env}"
 readonly version_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 readonly most_attempts=3
@@ -145,11 +145,18 @@ stop_role() {
     fi
 }
 
+remove_half_made_containers() {
+    if [[ "$(compose ps --all --quiet "$1" | wc -l)" -gt 1 ]]; then
+        compose rm --stop --force "$1"
+    fi
+}
+
 start_role() {
     if if_quadlet; then
         systemctl --user reset-failed "$NAME-$1.service" 2>/dev/null || true
         systemctl --user restart "$NAME-$1.service"
     else
+        remove_half_made_containers "$1"
         compose up --detach --no-deps --no-build --pull never --force-recreate "$1"
     fi
 }
