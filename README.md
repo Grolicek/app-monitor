@@ -1,4 +1,17 @@
-# App Monitor
+<h1 align="center">
+    <a href="https://github.com/Grolicek/app-monitor">
+        <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+            <img src="docs/images/logo-light.svg" height="64" alt="App Monitor">
+        </picture>
+    </a>
+</h1>
+
+<p align="center">
+    <a href="https://github.com/Grolicek/app-monitor/actions/workflows/tests.yml"><img src="https://github.com/Grolicek/app-monitor/actions/workflows/tests.yml/badge.svg?branch=master" alt="Tests"></a>
+    <a href="https://github.com/Grolicek/app-monitor/releases/latest"><img src="https://img.shields.io/github/v/release/Grolicek/app-monitor" alt="Latest release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/Grolicek/app-monitor" alt="Licence"></a>
+</p>
 
 A self hosted monitor that tells the right person what is broken.
 
